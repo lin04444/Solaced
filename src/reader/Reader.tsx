@@ -18,7 +18,7 @@ import { AnnotationsPanel } from './panels/Annotations'
 import { JumpDialog } from './panels/Jump'
 import { SelectionMenu, NoteEditor } from './panels/Selection'
 import { chamberById, chamberTheme } from '../grand/chambers'
-import { GrandStage, grandInset, grandTypography } from '../grand/GrandStage'
+import { GrandStage, grandInset, grandMarginY, grandTypography } from '../grand/GrandStage'
 import { OrchestraPanel } from '../grand/audio/OrchestraPanel'
 import { orchestra } from '../grand/audio/orchestra'
 import { atmosphereNow } from '../grand/atmosphere'
@@ -34,6 +34,7 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
   useStore(s => s.customThemes)
   const chambersKv = useStore(s => s.kv.chambers)
   const [experience, setExperienceState] = useState<Experience>(initialExperience)
+  const expRef = useRef<Experience>(initialExperience)
   const lastNonPure = useRef<Experience>(initialExperience === 'pure' ? settings.defaultExperience === 'pure' ? 'standard' : settings.defaultExperience : initialExperience)
   const hostRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<ReaderEngine | null>(null)
@@ -78,12 +79,12 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
       ...config,
       fontFamily: t.body, fontSize: t.fontSize, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, align: t.align,
       paragraphSpacing: t.paragraphSpacing, publisherStyles: false,
-      maxWidth: chamber.surface.width, marginX: 0, marginY: Math.max(36, chamber.surface.padding * 0.62),
+      maxWidth: chamber.surface.width, marginX: 0, marginY: grandMarginY(chamber, size),
       flow: chamber.layout.flow === 'inherit' ? config.flow : chamber.layout.flow,
       columns: chamber.layout.columns ? chamber.layout.columns : 1,
       layout: 'custom',
     }
-  }, [config, grand, chamber])
+  }, [config, grand, chamber, size])
   const theme = useMemo(() => grand ? chamberTheme(chamber) : themeById(config.themeId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [grand, chamber, config.themeId, useStore.getState().customThemes])
@@ -128,25 +129,29 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
 
   // ---------------- experience ----------------
   const setExperience = useCallback((e: Experience) => {
-    setExperienceState(prev => {
-      if (prev === e) return prev
-      if (e !== 'pure') lastNonPure.current = e
-      if (e === 'pure') {
-        backend.isFullscreen().then(fs => { if (!fs) { enteredFullscreen.current = true; backend.setFullscreen(true) } })
-      } else if (prev === 'pure' && enteredFullscreen.current) {
-        enteredFullscreen.current = false
-        backend.setFullscreen(false)
-      }
-      if (e === 'grand' && settings.grand.transitions && chamber.transitions.enabled && !reduceMotion) {
-        setTransition(true)
-        setTimeout(() => setTransition(false), chamber.transitions.duration)
-      }
-      if (prev === 'grand' && e !== 'grand') orchestra.pauseAll()
-      const v = useStore.getState().view
-      if (v.name === 'reader') useStore.setState({ view: { ...v, experience: e } })
-      saveKv('session', { bookId, experience: e })
-      return e
-    })
+    const prev = expRef.current
+    if (prev === e) return
+    expRef.current = e
+    if (e !== 'pure') lastNonPure.current = e
+    if (e === 'pure') {
+      backend.isFullscreen().then(fs => { if (!fs) { enteredFullscreen.current = true; backend.setFullscreen(true) } })
+    } else if (prev === 'pure' && enteredFullscreen.current) {
+      enteredFullscreen.current = false
+      backend.setFullscreen(false)
+    }
+    if (e === 'grand' && settings.grand.transitions && chamber.transitions.enabled && !reduceMotion) {
+      setTransition(true)
+      setTimeout(() => setTransition(false), chamber.transitions.duration)
+    }
+    if (e === 'grand' && chamber.audio.playlistId && orchestra.state().autoplayChamber && !orchestra.playback.playing) {
+      // The user opted in to "Start with chamber" in the Chamber Orchestra.
+      orchestra.playPlaylist(chamber.audio.playlistId).catch(() => {})
+    }
+    if (prev === 'grand' && e !== 'grand') orchestra.pauseAll()
+    setExperienceState(e)
+    const v = useStore.getState().view
+    if (v.name === 'reader') useStore.setState({ view: { ...v, experience: e } })
+    saveKv('session', { bookId, experience: e })
     setBars({ top: false, bottom: false })
   }, [bookId, settings.grand.transitions, chamber, reduceMotion])
 
@@ -262,8 +267,6 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
   }, [hideBarsSoon])
   const configRef = useRef(config)
   configRef.current = config
-  const expRef = useRef(experience)
-  expRef.current = experience
 
   useEffect(() => { engineRef.current?.setCursorHidden(cursorHidden) }, [cursorHidden])
 

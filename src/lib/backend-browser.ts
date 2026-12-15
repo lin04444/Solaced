@@ -1,6 +1,7 @@
 // In-browser implementation of the backend, used only when the interface is
 // served by the Vite dev server (development and automated UI testing).
 // Data lives in IndexedDB of the test browser profile.
+import { stemTitle } from '../reader/books/titles'
 import type { Backend } from './backend'
 import { BackendError } from './backend'
 import type { Annotation, Book, Collection, BookFormat, ImportReport } from './types'
@@ -131,7 +132,7 @@ export async function createBrowserBackend(): Promise<Backend> {
         if ('error' in meta) { report.failed.push({ path: file.name, reason: meta.error }); continue }
         await tx('files', 'readwrite', s => s.put(new Blob([buf]), id))
         const book: Book = {
-          id, title: meta.title || file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '), author: meta.author ?? '',
+          id, title: meta.title || stemTitle(file.name), author: meta.author ?? '',
           description: meta.description ?? '', language: meta.language ?? '', published: meta.published ?? '', publisher: '',
           series: '', seriesIndex: null, identifier: '', format, filePath: `${opts.mode === 'managed' ? 'Library' : 'Browser'}/${file.name}`,
           managed: opts.mode === 'managed', fingerprint: fp, fileSize: file.size, hasCover: false, coverVersion: 1,

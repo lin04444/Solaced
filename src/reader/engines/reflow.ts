@@ -5,6 +5,7 @@ import type { Annotation, TocItem } from '../../lib/types'
 import type { EngineCallbacks, EngineView, ReaderEngine, Relocation, SearchHit } from '../engine'
 import { buildReaderCss, loadFontFaces } from '../typography'
 import { isDark } from '../../lib/util'
+import { Overlayer } from '../../vendor/foliate-js/overlayer.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
@@ -161,7 +162,7 @@ export class ReflowEngine implements ReaderEngine {
       location: d.cfi ?? '',
       locationEnd,
       loc: d.location ? { current: d.location.current, total: d.location.total } : null,
-      fraction: typeof d.fraction === 'number' ? d.fraction : 0,
+      fraction: Number.isFinite(d.fraction) ? Math.min(1, Math.max(0, d.fraction)) : 0,
       chapter: d.tocItem?.label?.trim?.() ?? '',
       chapterHref: d.tocItem?.href ?? '',
       page,
@@ -217,7 +218,17 @@ export class ReflowEngine implements ReaderEngine {
   async goToFraction(f: number) { await this.view?.goToFraction(Math.min(1, Math.max(0, f))) }
 
   async *search(query: string, opts: { matchCase: boolean; wholeWords: boolean }, onProgress: (p: number) => void, signal: AbortSignal): AsyncGenerator<SearchHit[]> {
-    const iter = this.view.search({ query, matchCase: opts.matchCase, matchWholeWords: opts.wholeWords, matchDiacritics: false })
+    const theme = this.current?.theme
+    const iter = this.view.search({
+      query, matchCase: opts.matchCase, matchWholeWords: opts.wholeWords, matchDiacritics: false,
+      draw: (rects: DOMRectList, o: { color: string; dark: boolean }) => {
+        const g = Overlayer.highlight(rects, o) as SVGGElement
+        g.style.opacity = o.dark ? '0.6' : '0.85'
+        g.style.mixBlendMode = o.dark ? 'screen' : 'multiply'
+        return g
+      },
+      drawOptions: { color: theme ? theme.highlights.amber : '#F2D98A', dark: !!theme && isDark(theme.bg) },
+    })
     for await (const res of iter) {
       if (signal.aborted) break
       if (res === 'done') break

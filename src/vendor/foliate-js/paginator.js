@@ -203,6 +203,7 @@ const makeMarginals = (length, part) => Array.from({ length }, () => {
 })
 
 const setStylesImportant = (el, styles) => {
+    if (!el) return // Solaced: the view may already be destroyed when a resize arrives
     const { style } = el
     for (const [k, v] of Object.entries(styles)) style.setProperty(k, v, 'important')
 }
@@ -290,6 +291,7 @@ class View {
         else this.scrolled(layout)
     }
     scrolled({ gap, columnWidth }) {
+        if (!this.document?.body) return // Solaced: document already unloaded
         const vertical = this.#vertical
         const doc = this.document
         setStylesImportant(doc.documentElement, {
@@ -307,6 +309,7 @@ class View {
         this.expand()
     }
     columnize({ width, height, gap, columnWidth }) {
+        if (!this.document?.body) return // Solaced: document already unloaded
         const vertical = this.#vertical
         this.#size = vertical ? height : width
 
@@ -339,6 +342,7 @@ class View {
         this.expand()
     }
     setImageSize() {
+        if (!this.document?.body) return // Solaced: document already unloaded
         const { width, height, margin } = this.#layout
         const vertical = this.#vertical
         const doc = this.document
@@ -360,6 +364,7 @@ class View {
         }
     }
     expand() {
+        if (!this.document?.body) return // Solaced: document already unloaded
         const { documentElement } = this.document
         if (this.#column) {
             const side = this.#vertical ? 'height' : 'width'
@@ -950,6 +955,7 @@ export class Paginator extends HTMLElement {
             this.start - size, this.end - size, this.#getRectMapper())
     }
     #afterScroll(reason) {
+        if (!this.#view?.document?.body) return // Solaced: view closed while scrolling
         const range = this.#getVisibleRange()
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor

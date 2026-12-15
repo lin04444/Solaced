@@ -60,7 +60,7 @@ html {
 }
 body { background: transparent !important; color: inherit !important; }
 body :not(svg, svg *, img) { color: inherit !important; background-color: transparent !important; }
-${override ? `body :not(pre, code, kbd, samp, tt, var, pre *, code *, svg, svg *, math, math *) { font-family: inherit !important; }` : ''}
+${override ? `body, body :not(pre, code, kbd, samp, tt, var, pre *, code *, svg, svg *, math, math *) { font-family: inherit !important; }` : ''}
 a:any-link { color: ${t.link} !important; text-decoration-thickness: 1px; text-underline-offset: .18em; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
 ::selection { background: ${t.selection}; }
 p, li, blockquote, dd, dt, figcaption { line-height: ${c.lineHeight}; }
@@ -98,11 +98,13 @@ function grandCss(c: ReadingConfig, t: Theme, g: GrandTypography): string {
       default: return ''
     }
   })()
-  const chapterSel = ':is(h1, h2, h3, header, hgroup) + p, :is(h1, h2, h3, header, hgroup) + div > p:first-child'
+  // The opening paragraph of a chapter: directly after a heading (or the heading's wrapper).
+  const openers = [':is(h1, h2, h3, header, hgroup) + p', ':is(h1, h2, h3, header, hgroup) + div > p:first-child']
+  const list = (suffix: string) => openers.map(s => s + suffix).join(', ')
   return `
-${g.initialStyle !== 'none' ? `${chapterSel} { text-indent: 0 !important; }
-${chapterSel.split(', ').map(s => s + '::first-letter').join(', ')} { ${initial} }
-${chapterSel.split(', ').map(s => s + '::first-line').join(', ')} { font-variant-caps: small-caps; letter-spacing: .04em; }` : ''}
+${g.initialStyle !== 'none' ? `${list('')} { text-indent: 0 !important; }
+${list('::first-letter')} { ${initial} }
+${list('::first-line')} { font-variant-caps: small-caps; letter-spacing: .04em; }` : ''}
 ${g.chapterOpenings ? `
 :root body :is(h1, h2) { font-family: ${heading} !important; font-weight: 400; text-align: center !important; letter-spacing: .06em; font-size: ${1.7 * g.headingScale}em; margin-bottom: 1.4em; }
 :root body h3 { font-family: ${heading} !important; font-weight: 400; text-align: center !important; letter-spacing: .05em; }

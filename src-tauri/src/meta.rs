@@ -50,7 +50,12 @@ pub fn safe_entry_name(name: &str) -> bool {
 pub fn file_stem_title(path: &Path) -> String {
     path.file_stem()
         .and_then(|s| s.to_str())
-        .map(|s| s.replace(['_'], " ").trim().to_string())
+        .map(|s| {
+            // "letters-from-the-coast" → "letters from the coast"; keep single hyphens ("Jean-Christophe").
+            let s = s.replace('_', " ");
+            if !s.contains(' ') && s.matches('-').count() >= 2 { s.replace('-', " ") } else { s }
+        })
+        .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Untitled".into())
 }
@@ -376,9 +381,55 @@ fn text_meta(path: &Path, format: &str) -> AppResult<Metadata> {
                 }
             }
         }
-        _ => {}
+        _ => plain_text_meta(&text, &mut m),
     }
     Ok(m)
+}
+
+/// Title (and "by …" author) from the opening lines of a plain-text book,
+/// e.g. "LETTERS FROM THE COAST\n\nby C. Placeholder".
+fn plain_text_meta(text: &str, m: &mut Metadata) {
+    let lines: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).take(6).collect();
+    let Some(first) = lines.first() else { return };
+    let words = first.split_whitespace().count();
+    let looks_like_title = (1..=12).contains(&words)
+        && first.chars().count() <= 80
+        && !first.ends_with(['.', ',', ';', ':'])
+        && !first.chars().all(|c| !c.is_alphabetic());
+    if !looks_like_title {
+        return;
+    }
+    let mut title = first.to_string();
+    if title.chars().any(|c| c.is_alphabetic()) && !title.chars().any(|c| c.is_lowercase()) {
+        title = title_case(&title);
+    }
+    m.title = title;
+    for l in lines.iter().skip(1).take(3) {
+        let lower = l.to_lowercase();
+        for prefix in ["by ", "von ", "par ", "di ", "por "] {
+            if lower.starts_with(prefix) && l.chars().count() <= 80 {
+                m.author = l[prefix.len()..].trim().to_string();
+                return;
+            }
+        }
+    }
+}
+
+fn title_case(s: &str) -> String {
+    const SMALL: [&str; 12] = ["a", "an", "and", "the", "of", "in", "on", "at", "to", "for", "from", "by"];
+    s.split_whitespace()
+        .enumerate()
+        .map(|(i, w)| {
+            let lw = w.to_lowercase();
+            if i > 0 && SMALL.contains(&lw.as_str()) {
+                lw
+            } else {
+                let mut c = lw.chars();
+                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -481,8 +532,12 @@ mod tests {
         let m = extract(&html, "html").unwrap();
         assert_eq!((m.title.as_str(), m.author.as_str(), m.language.as_str()), ("Le Livre", "Anon", "fr"));
         let txt = dir.path().join("a_plain_story.txt");
-        std::fs::write(&txt, "Once.").unwrap();
+        std::fs::write(&txt, "Once upon a time there was a story.").unwrap();
         assert_eq!(extract(&txt, "txt").unwrap().title, "a plain story");
+        let txt2 = dir.path().join("letters-from-the-coast.txt");
+        std::fs::write(&txt2, "LETTERS FROM THE COAST\n\nby C. Placeholder\n\nChapter 1\n\nText.").unwrap();
+        let m = extract(&txt2, "txt").unwrap();
+        assert_eq!((m.title.as_str(), m.author.as_str()), ("Letters from the Coast", "C. Placeholder"));
     }
 
     #[test]

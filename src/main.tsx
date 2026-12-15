@@ -10,7 +10,11 @@ import { getBackend, setBackend } from './lib/backend'
 async function boot() {
   const backend = await getBackend()
   setBackend(backend)
-  window.addEventListener('error', e => backend.log('error', `${e.message} @ ${e.filename}:${e.lineno}`))
+  window.addEventListener('error', e => {
+    // Benign browser notice emitted by the paginator's resize observer.
+    if (/ResizeObserver loop/.test(e.message)) return
+    backend.log('error', `${e.message} @ ${e.filename}:${e.lineno}`)
+  })
   window.addEventListener('unhandledrejection', e => backend.log('error', `unhandled: ${String(e.reason?.message ?? e.reason)}`))
   // Disable the browser context menu outside of text inputs: this is a desktop application.
   window.addEventListener('contextmenu', e => {

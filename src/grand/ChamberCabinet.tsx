@@ -14,7 +14,7 @@ import {
   BUILTIN_CHAMBERS, CHAMBER_FORMAT, CHAMBER_VERSION, allChambers, normaliseChamber, removeChamberOverride, saveChamber,
   type BackgroundKind, type Chamber, type FrameStyle, type InitialStyle, type LightingMode, type OrnamentCollection,
 } from './chambers'
-import { GrandStage, grandInset, grandTypography } from './GrandStage'
+import { GrandStage, grandInset, grandMarginY, grandTypography } from './GrandStage'
 import { OrchestraControls } from './audio/OrchestraPanel'
 import { AMBIENTS } from './audio/ambient'
 
@@ -48,7 +48,7 @@ function Preview({ c }: { c: Chamber }) {
     <div ref={ref} className="cab-preview" style={{ background: c.palette.surround }} aria-label={`Preview of ${c.name}`}>
       <GrandStage chamber={c} size={size} book={SAMPLE_BOOK} rel={SAMPLE_REL} lowResource={useStore.getState().settings.grand.lowResource} />
       <div className="cab-text" data-initial={t.initial} style={{
-        position: 'absolute', inset, zIndex: 1, padding: `${Math.max(36, c.surface.padding * 0.62) * scale}px 0`, overflow: 'hidden',
+        position: 'absolute', inset, zIndex: 1, padding: `${grandMarginY(c, size)}px 0`, overflow: 'hidden',
         color: c.palette.text, fontFamily: fontStack(t.body), fontSize: Math.max(12, t.fontSize * scale * 0.92), lineHeight: t.lineHeight,
         letterSpacing: `${t.letterSpacing}em`, textAlign: t.align === 'justify' ? 'justify' : 'left', hyphens: 'auto',
         ['--accent' as string]: c.palette.accent, ['--initial-size' as string]: t.initialSize, ['--heading' as string]: fontStack(t.heading),

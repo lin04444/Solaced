@@ -1,3 +1,4 @@
+import { plainTextMeta, stemTitle } from './titles'
 // Metadata helpers that run in the interface: PDF metadata and covers (rendered
 // with PDF.js), and metadata for the in-browser development backend.
 import { backend } from '../../lib/backend'
@@ -17,7 +18,7 @@ export async function inspectFile(format: BookFormat, buf: ArrayBuffer, fileName
     return { ...m, cover: cover ?? undefined }
   }
   if (format === 'pdf') {
-    const r = await pdfInfo({ data: buf })
+    const r = await pdfInfo({ data: buf.slice(0) }) // pdf.js transfers (detaches) the buffer it is given
     return r
   }
   const text = new TextDecoder().decode(buf.slice(0, 256 * 1024))
@@ -30,7 +31,12 @@ export async function inspectFile(format: BookFormat, buf: ArrayBuffer, fileName
     const doc = new DOMParser().parseFromString(text, 'text/html')
     return { title: doc.title.trim(), author: doc.querySelector('meta[name="author"]')?.getAttribute('content') ?? '', language: doc.documentElement.lang }
   }
-  return { title: fileName.replace(/\.[^.]+$/, '').replace(/_/g, ' ') }
+  const t = plainTextMeta(decodeLoose(buf.slice(0, 64 * 1024)))
+  return { title: t.title ?? stemTitle(fileName), author: t.author }
+}
+
+function decodeLoose(buf: ArrayBuffer) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf) } catch { return new TextDecoder('windows-1252').decode(buf) }
 }
 
 async function pdfInfo(src: { data?: ArrayBuffer; url?: string }): Promise<Inspected> {

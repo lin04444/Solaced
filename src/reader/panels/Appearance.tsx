@@ -136,7 +136,7 @@ export function AppearancePanel({ book, config, scope, setScope, onChange, onClo
                 <Segmented value={c.position} onChange={v => onChange({ position: v })} label="Text position" options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
               </Field>
               <Field label="Space before chapters"><Slider label="Space before chapters" value={c.chapterSpacing} min={0} max={10} step={0.5} format={em} onChange={v => onChange({ chapterSpacing: v })} /></Field>
-              <Field label="Image size"><Slider label="Image size" value={c.imageScale} min={0.3} max={1} step={0.05} format={pct} onChange={v => onChange({ imageScale: v })} /></Field>
+              <Field label="Image size"><Slider label="Image size" value={c.imageScale} min={30} max={100} step={5} format={v => `${v}%`} onChange={v => onChange({ imageScale: v })} /></Field>
             </section>
           </>
         )}

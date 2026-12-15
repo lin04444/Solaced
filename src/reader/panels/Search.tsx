@@ -40,7 +40,7 @@ export function SearchPanel({ engine, onClose }: { engine: ReaderEngine; onClose
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, matchCase, whole])
-  useEffect(() => () => { abort.current?.abort() }, [])
+  useEffect(() => () => { abort.current?.abort(); engine.clearSearch() }, [engine])
 
   const go = (i: number) => {
     if (!hits.length) return

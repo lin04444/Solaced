@@ -48,7 +48,8 @@ export function TopBar({ show, book, rel, experience, setExperience, overlay, se
 
 export function BottomBar({ show, rel, engine, book, onHover }: { show: boolean; rel: Relocation | null; engine: ReaderEngine | null; book: Book; onHover: (h: boolean) => void }) {
   const [drag, setDrag] = useState<number | null>(null)
-  const frac = drag ?? rel?.fraction ?? book.progress
+  const raw = drag ?? rel?.fraction ?? book.progress
+  const frac = Number.isFinite(raw) ? raw : 0
   const pct = Math.round(frac * 1000) / 10
   return (
     <div className={`rbar bottom ${show ? 'show' : ''}`} aria-hidden={!show} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>

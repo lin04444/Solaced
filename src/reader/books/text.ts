@@ -60,7 +60,21 @@ export function textToBook(text: string, title: string, author = '', language = 
     html = []
     size = 0
   }
-  for (const p of paras) {
+  // A short preamble before the first heading ("TITLE / by Author") becomes a title page.
+  const firstHeading = paras.findIndex(p => isHeading(p, romanCount))
+  let start = 0
+  if (firstHeading > 0 && firstHeading <= 5 && paras.slice(0, firstHeading).every(p => p.trim().length <= 100 && !p.includes('\n'))) {
+    const lines = paras.slice(0, firstHeading).map(p => p.trim())
+    html.push('<section class="title-page" style="text-align:center;margin-top:28vh">')
+    lines.forEach((l, i) => {
+      if (i === 0) html.push(`<h1 style="text-align:center;font-weight:400;letter-spacing:.04em;margin:0 0 .8em">${escapeHtml(l)}</h1>`)
+      else html.push(`<p style="text-align:center;text-indent:0;font-style:${/^(by|von|par|di|por)\s/i.test(l) ? 'italic' : 'normal'}">${escapeHtml(l)}</p>`)
+    })
+    html.push('</section>')
+    push()
+    start = firstHeading
+  }
+  for (const p of paras.slice(start)) {
     if (isHeading(p, romanCount)) {
       push()
       const id = `h${++h}`

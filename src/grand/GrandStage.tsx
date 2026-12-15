@@ -10,7 +10,7 @@ import type { Chamber } from './chambers'
 import type { Atmosphere } from './atmosphere'
 import { backend } from '../lib/backend'
 import { fontStack } from '../lib/defaults'
-import { mix } from '../lib/util'
+import { hexToRgb, isDark, mix } from '../lib/util'
 import { bandSvg, baseSvg, capitalSvg, colonnadeSvg, cornerSvg, damaskTile, engravingSvg, fleuronUri, hatchTile, sceneBreakUri, svgUri } from './ornaments'
 
 type Size = { w: number; h: number }
@@ -26,7 +26,17 @@ export function pageRect(c: Chamber, size: Size): PageRect {
   const contentW = Math.max(240, Math.min(want, size.w - 2 * padX - 2 * minSide))
   const width = contentW + 2 * padX
   const top = Math.round(Math.max(8, Math.min(c.surface.inset, size.h * 0.06)))
-  return { left: Math.round((size.w - width) / 2), top, width, height: size.h - 2 * top, padX, marginY: Math.max(36, c.surface.padding * 0.62) }
+  return { left: Math.round((size.w - width) / 2), top, width, height: size.h - 2 * top, padX, marginY: grandMarginY(c, size) }
+}
+
+/** Space above and below the text inside the page (room for the frame and marginalia). */
+export function grandMarginY(c: Chamber, size: Size): number {
+  return Math.round(Math.max(40, Math.min(c.surface.padding * 0.85, size.h * 0.09)))
+}
+
+/** Inset of the frame from the page edge. */
+export function frameInset(r: PageRect): number {
+  return Math.round(Math.max(8, Math.min(22, r.padX * 0.28, r.marginY * 0.35)))
 }
 
 /** The CSS inset of the engine host (the text block inside the page). */
@@ -70,21 +80,37 @@ function Background({ c, size, lowResource }: { c: Chamber; size: Size; lowResou
 
   const layer = useMemo(() => {
     switch (b.kind) {
-      case 'marble':
+      case 'marble': {
         if (lowResource) return <div style={{ ...base, background: `radial-gradient(120% 90% at 30% 20%, ${mix(p.surround, '#ffffff', 0.25)}, ${p.surround} 60%, ${p.surroundDeep})` }} />
+        const dark = isDark(p.surround)
+        const [vr, vg, vb] = hexToRgb(dark ? mix(p.surround, p.accent, 0.7) : mix(p.surroundDeep, p.text, 0.35)).map(v => (v / 255).toFixed(3))
+        const rgb = `0 0 0 0 ${vr}  0 0 0 0 ${vg}  0 0 0 0 ${vb}`
+        const big = Math.hypot(size.w, size.h) * 1.2
         return (
-          <svg style={base} width="100%" height="100%" aria-hidden="true" preserveAspectRatio="none">
-            <filter id="g-marble" x="0" y="0" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.009" numOctaves="5" seed="7" />
-              <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.4 0 0 0 1.35" />
-              <feComponentTransfer><feFuncA type="table" tableValues="0 0 .08 .55 .08 0 0" /></feComponentTransfer>
+          <svg style={base} width="100%" height="100%" aria-hidden="true">
+            <filter id="g-clouds" x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.003 0.006" numOctaves="4" seed="7" />
+              <feColorMatrix type="matrix" values={`${rgb}  0 0 0 -1.6 1.1`} />
+            </filter>
+            <filter id="g-veins" x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.0022 0.0065" numOctaves="7" seed="11" />
+              <feColorMatrix type="matrix" values={`${rgb}  0 0 0 -14 7.6`} />
+              <feComponentTransfer><feFuncA type="table" tableValues="0 0 0 .12 .7 .12 0 0 0" /></feComponentTransfer>
+            </filter>
+            <filter id="g-fine" x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.006 0.014" numOctaves="6" seed="16" />
+              <feColorMatrix type="matrix" values={`${rgb}  0 0 0 -18 9.3`} />
+              <feComponentTransfer><feFuncA type="table" tableValues="0 0 0 0 .5 0 0 0 0" /></feComponentTransfer>
             </filter>
             <rect width="100%" height="100%" fill={p.surround} />
-            <rect width="100%" height="100%" fill={mix(p.surroundDeep, p.accent, 0.25)} filter="url(#g-marble)" />
-            <rect width="100%" height="100%" fill={`url(#g-marble-sheen)`} />
-            <defs><radialGradient id="g-marble-sheen" cx="35%" cy="25%" r="80%"><stop offset="0" stopColor="#fff" stopOpacity=".22" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient></defs>
+            <g transform={`rotate(-28 ${size.w / 2} ${size.h / 2}) translate(${(size.w - big) / 2} ${(size.h - big) / 2})`}>
+              <rect width={big} height={big} opacity={dark ? 0.25 : 0.18} filter="url(#g-clouds)" />
+              <rect width={big} height={big} opacity={dark ? 0.45 : 0.55} filter="url(#g-veins)" />
+              <rect width={big} height={big} opacity={dark ? 0.3 : 0.35} filter="url(#g-fine)" />
+            </g>
           </svg>
         )
+      }
       case 'velvet':
         return <div style={{
           ...base,
@@ -121,7 +147,7 @@ function Background({ c, size, lowResource }: { c: Chamber; size: Size; lowResou
         return <div style={{ ...base, background: p.surround, opacity: 1 }} />
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [b.kind, b.imagePath, b.scale, b.position, filter, b.opacity, p.surround, p.surroundDeep, p.accent, p.text, lowResource, b.kind === 'architecture' || b.kind === 'engraving' ? `${size.w}x${size.h}` : ''])
+  }, [b.kind, b.imagePath, b.scale, b.position, filter, b.opacity, p.surround, p.surroundDeep, p.accent, p.text, lowResource, b.kind === 'architecture' || b.kind === 'engraving' || b.kind === 'marble' ? `${size.w}x${size.h}` : ''])
 
   return (
     <>
@@ -150,32 +176,39 @@ function Column({ c, x, top, height, width }: { c: Chamber; x: number; top: numb
   )
 }
 
-function Page({ c, r }: { c: Chamber; r: PageRect }) {
+function PageSurface({ c, r }: { c: Chamber; r: PageRect }) {
+  const p = c.palette
+  const shadow = c.surface.shadow
+  return (
+    <div className="g-page" style={{
+      position: 'absolute', left: r.left, top: r.top, width: r.width, height: r.height, background: p.surface,
+      boxShadow: shadow ? `0 ${2 + shadow * 10}px ${10 + shadow * 60}px -${shadow * 10}px rgba(0,0,0,${0.25 + shadow * 0.45}), 0 0 0 1px ${mix(p.surface, p.surroundDeep, 0.25)}` : undefined,
+    }} />
+  )
+}
+
+/** Frame and corner ornaments, drawn above the text host inside the page margins. */
+function PageFrame({ c, r }: { c: Chamber; r: PageRect }) {
   const p = c.palette
   const lvl = level(c)
   const e = c.ornament.elements
   const frame = !e.frame || lvl === 0 ? 'none' : lvl === 1 && c.surface.frame !== 'none' ? 'hairline' : c.surface.frame
   const fc = p.accent
-  const inner = Math.max(10, Math.min(22, r.padX * 0.28))
-  const shadow = c.surface.shadow
+  const inner = frameInset(r)
   const corner = e.corners && lvl >= 2 && frame !== 'none'
-  const cornerSize = Math.min(lvl >= 3 ? 92 : 68, r.padX * 1.3, r.width * 0.16)
+  const cornerSize = Math.round(Math.min(lvl >= 3 ? 92 : 68, r.padX * 1.1, r.marginY + inner, r.width * 0.16))
   const cornerUrl = useMemo(() => svgUri(cornerSvg(c.ornament.collection, fc)), [c.ornament.collection, fc])
+  if (frame === 'none') return null
   return (
-    <div className="g-page" style={{
-      position: 'absolute', left: r.left, top: r.top, width: r.width, height: r.height, background: p.surface,
-      boxShadow: shadow ? `0 ${2 + shadow * 10}px ${10 + shadow * 60}px -${shadow * 10}px rgba(0,0,0,${0.25 + shadow * 0.45}), 0 0 0 1px ${mix(p.surface, p.surroundDeep, 0.25)}` : undefined,
-    }}>
-      {frame !== 'none' && (
-        <div style={{
-          position: 'absolute', inset: inner, pointerEvents: 'none',
-          border: frame === 'hairline' ? `1px solid ${mix(p.surface, fc, 0.55)}`
-            : frame === 'double' ? `3px double ${mix(p.surface, fc, 0.75)}`
-            : frame === 'gilded' ? `2px solid ${fc}` : `1px solid ${mix(p.surface, fc, 0.7)}`,
-          boxShadow: frame === 'gilded' ? `inset 0 0 0 4px ${p.surface}, inset 0 0 0 5px ${mix(p.surface, fc, 0.6)}`
-            : frame === 'architectural' ? `inset 0 0 0 6px ${p.surface}, inset 0 0 0 7px ${mix(p.surface, fc, 0.45)}, 0 0 0 6px ${p.surface}, 0 0 0 7px ${mix(p.surface, fc, 0.35)}` : undefined,
-        }} />
-      )}
+    <div style={{ position: 'absolute', left: r.left, top: r.top, width: r.width, height: r.height, pointerEvents: 'none' }}>
+      <div style={{
+        position: 'absolute', inset: inner,
+        border: frame === 'hairline' ? `1px solid ${mix(p.surface, fc, 0.55)}`
+          : frame === 'double' ? `3px double ${mix(p.surface, fc, 0.75)}`
+          : frame === 'gilded' ? `2px solid ${fc}` : `1px solid ${mix(p.surface, fc, 0.7)}`,
+        boxShadow: frame === 'gilded' ? `inset 0 0 0 4px ${p.surface}, inset 0 0 0 5px ${mix(p.surface, fc, 0.6)}`
+          : frame === 'architectural' ? `inset 0 0 0 6px ${p.surface}, inset 0 0 0 7px ${mix(p.surface, fc, 0.45)}` : undefined,
+      }} />
       {corner && ['0', '90', '270', '180'].map((rot, i) => (
         <img key={rot} src={cornerUrl} alt="" aria-hidden="true" style={{
           position: 'absolute', width: cornerSize, height: cornerSize,
@@ -223,18 +256,20 @@ function Marginalia({ c, r, book, rel }: { c: Chamber; r: PageRect; book: Book; 
   const runningText = m.runningTitle === 'book' ? book.title : m.runningTitle === 'chapter' ? (rel?.chapter || book.title) : ''
   const n = book.format === 'pdf' ? rel?.page?.current : rel?.loc ? rel.loc.current : rel?.page?.current
   const folioText = n == null ? '' : m.folioStyle === 'roman' ? roman(n) : String(n)
-  const y = Math.max(10, r.marginY * 0.42)
+  // Centre the marginalia between the frame and the text block.
+  const inner = frameInset(r)
+  const y = inner + (r.marginY - inner) / 2
   const capsy = c.typography.heading === 'Cinzel' ? {} : { fontVariant: 'small-caps' as const, letterSpacing: '.12em' }
   return (
     <>
-      {runningText && <div style={{ ...small, top: r.top + y - 7, fontSize: 12, ...capsy, textTransform: c.typography.heading === 'Cinzel' ? 'uppercase' : undefined, letterSpacing: '.14em' }}>{runningText}</div>}
+      {runningText && <div style={{ ...small, top: r.top + y - 8, lineHeight: '16px', fontSize: 12, ...capsy, textTransform: c.typography.heading === 'Cinzel' ? 'uppercase' : undefined, letterSpacing: '.14em' }}>{runningText}</div>}
       {m.folio !== 'none' && folioText && (
-        <div style={{ ...small, [m.folio === 'top' ? 'top' : 'bottom']: m.folio === 'top' ? r.top + y + 12 : r.top + y - 8, fontSize: 13, fontVariantNumeric: 'oldstyle-nums', letterSpacing: '.06em' }}>
+        <div style={{ ...small, [m.folio === 'top' ? 'top' : 'bottom']: m.folio === 'top' ? r.top + y + (runningText ? 10 : -8) : r.top + y - 8, lineHeight: '16px', fontSize: 13, fontVariantNumeric: 'oldstyle-nums', letterSpacing: '.06em' }}>
           {m.folioStyle === 'ornamented' ? <><span style={{ color: p.accent }}>❦ </span>{folioText}<span style={{ color: p.accent, display: 'inline-block', transform: 'scaleX(-1)' }}> ❦</span></> : folioText}
         </div>
       )}
       {m.chapterIndicator && rel?.chapter && m.runningTitle !== 'chapter' && (
-        <div style={{ ...small, textAlign: 'left', bottom: r.top + y - 8, fontSize: 11, letterSpacing: '.08em', width: (r.width - 2 * r.padX) / 3 }}>{rel.chapter}</div>
+        <div style={{ ...small, textAlign: 'left', bottom: r.top + y - 8, lineHeight: '16px', fontSize: 11, letterSpacing: '.08em', width: (r.width - 2 * r.padX) / 3 }}>{rel.chapter}</div>
       )}
       {m.progress && rel && (
         <div style={{ position: 'absolute', left: r.left + r.padX, bottom: r.top + Math.max(6, y * 0.35), width: (r.width - 2 * r.padX), height: 1, background: mix(p.surface, p.muted, 0.25) }}>
@@ -272,9 +307,10 @@ export const GrandStage = memo(function GrandStage({ chamber: c, size, book, rel
           <img src={band} alt="" style={{ position: 'absolute', top: Math.max(2, r.top / 2 - 10), left: size.w / 2 - 120, width: 240, height: 20 }} />
           <img src={band} alt="" style={{ position: 'absolute', bottom: Math.max(2, r.top / 2 - 10), left: size.w / 2 - 120, width: 240, height: 20, transform: 'scaleY(-1)' }} />
         </>}
-        <Page c={c} r={r} />
+        <PageSurface c={c} r={r} />
       </div>
       <div className="grand-front" aria-hidden="true">
+        <PageFrame c={c} r={r} />
         {!lowResource && <Lighting c={c} atmo={atmosphere} />}
         <Marginalia c={c} r={r} book={book} rel={rel} />
       </div>
