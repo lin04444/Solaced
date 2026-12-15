@@ -1,0 +1,17 @@
+# Bundled fonts
+
+- Literata — SIL Open Font License 1.1 (@fontsource-variable/literata)
+- EB Garamond — SIL Open Font License 1.1 (@fontsource-variable/eb-garamond)
+- Source Serif 4 — SIL Open Font License 1.1 (@fontsource-variable/source-serif-4)
+- Inter — SIL Open Font License 1.1 (@fontsource-variable/inter)
+- Lora — SIL Open Font License 1.1 (@fontsource-variable/lora)
+- Libre Baskerville — SIL Open Font License 1.1 (@fontsource/libre-baskerville)
+- Noto Serif — SIL Open Font License 1.1 (@fontsource-variable/noto-serif)
+- Noto Sans — SIL Open Font License 1.1 (@fontsource-variable/noto-sans)
+- Cormorant Garamond — SIL Open Font License 1.1 (@fontsource-variable/cormorant-garamond)
+- Libre Caslon Text — SIL Open Font License 1.1 (@fontsource/libre-caslon-text)
+- Bodoni Moda — SIL Open Font License 1.1 (@fontsource-variable/bodoni-moda)
+- Playfair Display — SIL Open Font License 1.1 (@fontsource-variable/playfair-display)
+- Cinzel — SIL Open Font License 1.1 (@fontsource-variable/cinzel)
+- IM Fell English — SIL Open Font License 1.1 (@fontsource/im-fell-english)
+- Baskervville — SIL Open Font License 1.1 (@fontsource-variable/baskervville)

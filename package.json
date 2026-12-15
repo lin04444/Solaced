@@ -1,0 +1,36 @@
+{
+  "name": "solaced",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Solaced — a quiet place for reading.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "fonts": "node scripts/copy-fonts.mjs",
+    "e2e": "node tests/e2e/run.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.2",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "jsdom": "^26",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3"
+  }
+}
