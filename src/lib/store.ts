@@ -86,6 +86,11 @@ export async function loadAll() {
       customProfiles: Array.isArray(kv.profiles) ? (kv.profiles as Profile[]).map(p => ({ ...p, config: { ...DEFAULT_CONFIG, ...p.config } })) : [],
       ready: true,
     })
+    // PDF metadata and covers come from the PDF engine. Finish any extraction that
+    // did not run at import (interrupted, or imported outside the UI).
+    const done = new Set(Array.isArray(kv.pdfEnriched) ? (kv.pdfEnriched as string[]) : [])
+    const pending = books.filter(b => b.format === 'pdf' && !b.hasCover && !b.metadataEdited && !b.missing && !done.has(b.id))
+    if (pending.length) enrichPdfsOnce(pending)
     // Missing-file detection runs in the background after startup.
     backend.checkMissing().then(ids => {
       if (!ids.length) return
@@ -157,6 +162,18 @@ export async function updateBook(id: string, patch: BookPatch) {
   }
 }
 
+function enrichPdfsOnce(pdfs: Book[]) {
+  import('../reader/books/inspect')
+    .then(m => m.enrichPdfs(pdfs))
+    .then(() => {
+      const prev = get().kv.pdfEnriched
+      const ids = new Set([...(Array.isArray(prev) ? (prev as string[]) : []), ...pdfs.map(b => b.id)])
+      const live = new Set(get().books.map(b => b.id))
+      return saveKv('pdfEnriched', [...ids].filter(id => live.has(id)))
+    })
+    .catch(() => {})
+}
+
 export async function importPaths(paths: string[]): Promise<ImportReport | null> {
   if (!paths.length) return null
   const s = get().settings
@@ -167,7 +184,7 @@ export async function importPaths(paths: string[]): Promise<ImportReport | null>
     set({ books: [...get().books, ...report.imported] })
     // PDFs: metadata and covers come from the PDF engine.
     const pdfs = report.imported.filter(b => b.format === 'pdf')
-    if (pdfs.length) import('../reader/books/inspect').then(m => m.enrichPdfs(pdfs)).catch(() => {})
+    if (pdfs.length) enrichPdfsOnce(pdfs)
     const parts: string[] = []
     if (report.imported.length) parts.push(`${report.imported.length} ${report.imported.length === 1 ? 'book' : 'books'} added`)
     if (report.duplicates.length) parts.push(`${report.duplicates.length} already in your library`)

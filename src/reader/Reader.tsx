@@ -366,6 +366,14 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
       onCommand('togglePure', () => setExperience(expRef.current === 'pure' ? lastNonPure.current : 'pure')),
       onCommand('toggleGrand', () => setExperience(expRef.current === 'grand' ? 'standard' : 'grand')),
       onCommand('library', () => navigate({ name: 'library' })),
+      onCommand('toggleDark', () => {
+        // In the reader, switch the reading theme between its light and dark counterparts.
+        if (expRef.current === 'grand') return false
+        const cur = themeRef.current
+        const memo = darkMemo.current
+        if (isDark(cur.bg)) { memo.dark = cur.id; changeConfigRef.current({ themeId: memo.light ?? 'pure-white' }) }
+        else { memo.light = cur.id; changeConfigRef.current({ themeId: memo.dark ?? 'pure-black' }) }
+      }),
       onCommand('controls', () => setBars(b => b.top ? { top: false, bottom: false } : { top: true, bottom: true })),
       onCommand('escape', () => {
         if (selectionRef.current) { setSelection(null); engineRef.current?.clearSelection(); return }
@@ -388,6 +396,9 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
   fontStepRef.current = fontStep
   const changeConfigRef = useRef(changeConfig)
   changeConfigRef.current = changeConfig
+  const themeRef = useRef(theme)
+  themeRef.current = theme
+  const darkMemo = useRef<{ light?: string; dark?: string }>({})
   const selectionRef = useRef(selection)
   selectionRef.current = selection
   const barsRef = useRef(bars)

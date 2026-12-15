@@ -11,7 +11,7 @@
     "test": "vitest run",
     "tauri": "tauri",
     "fonts": "node scripts/copy-fonts.mjs",
-    "e2e": "node tests/e2e/run.mjs",
+    "e2e": "node tests/e2e/smoke.cjs",
     "predev": "node scripts/copy-pdfjs-assets.mjs",
     "prebuild": "node scripts/copy-pdfjs-assets.mjs"
   },

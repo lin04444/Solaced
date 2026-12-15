@@ -425,6 +425,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = scope.allow_directory(&state.covers_dir, true);
     let _ = scope.allow_directory(&state.backgrounds_dir, true);
     app.manage(state);
+    // The window starts hidden and the interface shows it after its first render.
+    // Should that never happen (a script failure), show it anyway.
+    if let Some(window) = app.get_webview_window("main") {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(4));
+            if !window.is_visible().unwrap_or(true) {
+                log::warn("interface did not show the window; showing it now");
+                let _ = window.show();
+            }
+        });
+    }
     log::info(&format!("Solaced {} started", app.package_info().version));
     Ok(())
 }

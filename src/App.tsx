@@ -28,8 +28,9 @@ export function App() {
       const session = kv.session as SessionState | undefined
       if (settings.startup === 'lastBook' && session?.bookId && books.some(b => b.id === session.bookId && !b.missing))
         navigate({ name: 'reader', bookId: session.bookId, experience: session.experience ?? settings.defaultExperience })
-      // Show the window only once the first frame is ready (no white flash).
-      requestAnimationFrame(() => backend.showWindow())
+      // Show the window once the first render is committed (no white flash). Not
+      // requestAnimationFrame: a hidden webview does not paint, so it would never fire.
+      setTimeout(() => backend.showWindow(), 30)
     })
     const mq = matchMedia('(prefers-color-scheme: dark)')
     const onMq = () => useStore.setState({ systemDark: mq.matches })

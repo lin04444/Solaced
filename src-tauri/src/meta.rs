@@ -6,7 +6,6 @@ use std::path::Path;
 
 /// Upper bounds protecting against malformed or hostile archives.
 pub const MAX_ZIP_ENTRIES: usize = 20_000;
-pub const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_XML_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Default, Clone, PartialEq)]
