@@ -1,3 +1,4 @@
+import { deviceNoun } from '../lib/platform'
 import { useEffect, useState } from 'react'
 import { backend } from '../lib/backend'
 import { BUNDLED_FONTS, HISTORICAL_FONTS } from '../lib/defaults'
@@ -30,7 +31,7 @@ export function FontPicker({ value, onChange, label, allowPublisher, id, display
       {!displayOnly && <optgroup label="Historical">
         {HISTORICAL_FONTS.map(f => <option key={f.family} value={f.family}>{f.family}{f.kind === 'display' ? ' (display)' : ''}</option>)}
       </optgroup>}
-      {others.length > 0 && <optgroup label="Installed on this computer">
+      {others.length > 0 && <optgroup label={`Installed on this ${deviceNoun}`}>
         {others.map(f => <option key={f} value={f}>{f}</option>)}
       </optgroup>}
       {value && !known.has(value) && !sys.includes(value) && <option value={value}>{value} (not installed)</option>}

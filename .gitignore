@@ -8,3 +8,4 @@ tests/e2e/out
 .DS_Store
 public/pdfjs/
 tests/fixtures/out/
+dist-web

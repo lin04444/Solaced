@@ -51,7 +51,7 @@ for (const [pkg, family, files] of FONTS) {
       const body = block
         .replace(/font-family:\s*'[^']+'/, `font-family: '${family}'`)
         .replace(/font-display:\s*\w+/, 'font-display: block')
-        .replace(/url\(\.\/files\/([^)]+)\)/, `url(/fonts/${slug}/$1)`)
+        .replace(/url\(\.\/files\/([^)]+)\)/, `url(${slug}/$1)`)
         .replace(/\/\*[^*]*\*\/\s*$/, '')
       css += '@font-face' + body.trimEnd() + '\n'
     }

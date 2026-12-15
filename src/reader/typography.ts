@@ -10,10 +10,10 @@ let fontFaceCss = ''
 export async function loadFontFaces(): Promise<string> {
   if (fontFaceCss) return fontFaceCss
   try {
-    const res = await fetch('/fonts/fonts.css')
-    const css = await res.text()
+    const sheet = new URL(`${import.meta.env.BASE_URL}fonts/fonts.css`, location.href)
+    const css = await (await fetch(sheet)).text()
     // Book documents are blob: URLs, so font URLs must be absolute.
-    fontFaceCss = css.replace(/url\(\/fonts\//g, `url(${location.origin}/fonts/`)
+    fontFaceCss = css.replace(/url\(([^)'"]+)\)/g, (_, u: string) => `url(${new URL(u, sheet).href})`)
   } catch {
     fontFaceCss = ''
   }

@@ -13,6 +13,7 @@ export const IconNotes = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path
 export const IconBookmark = ({ filled, ...p }: SVGProps<SVGSVGElement> & { filled?: boolean }) => <svg {...base(p)}><path d="M7 4h10v16l-5-4-5 4z" fill={filled ? 'currentColor' : 'none'} /></svg>
 export const IconType = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M4 18l5-12 5 12M5.8 14h6.4M15.5 13.2c.6-1 1.6-1.5 2.7-1.5 1.6 0 2.6 1 2.6 2.6V18m0-2.6c-.8 1.7-2 2.6-3.4 2.6-1.3 0-2.1-.7-2.1-1.7 0-1.3 1.3-1.9 5.5-1.9" /></svg>
 export const IconFullscreen = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+export const IconMenu = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
 export const IconClose = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M6 6l12 12M18 6L6 18" /></svg>
 export const IconPlus = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M12 5v14M5 12h14" /></svg>
 export const IconMore = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><circle cx="6" cy="12" r=".8" fill="currentColor" /><circle cx="12" cy="12" r=".8" fill="currentColor" /><circle cx="18" cy="12" r=".8" fill="currentColor" /></svg>

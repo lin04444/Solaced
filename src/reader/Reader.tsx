@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isTouch } from '../lib/platform'
 import { backend, toError } from '../lib/backend'
 import { onCommand, handleKeydown } from '../lib/commands'
 import {
@@ -183,7 +184,11 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
       onPointer: (x, y) => pointer(x, y),
       onKeydown: e => handleKeydown(e),
       onExternalLink: href => setExternalLink(href),
-      onClick: () => { setSelection(null); setAnnMenu(null) },
+      onClick: (x: number) => {
+        const hadPopup = !!selectionRef.current || !!annMenuRef.current
+        setSelection(null); setAnnMenu(null)
+        if (isTouch && !hadPopup) tapRef.current(x)
+      },
     }).then(async engine => {
       if (cancelled) { engine.destroy(); return }
       engineRef.current = engine
@@ -401,6 +406,19 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
   const darkMemo = useRef<{ light?: string; dark?: string }>({})
   const selectionRef = useRef(selection)
   selectionRef.current = selection
+  // Touch: tap the left or right third of the page to turn it, the middle to show or hide the controls.
+  const tapRef = useRef((_x: number) => {})
+  tapRef.current = (x: number) => {
+    if (overlayRef.current) return
+    touch()
+    const en = engineRef.current
+    if (barsRef.current.top || barsRef.current.bottom) { clearTimeout(barsTimer.current); setBars({ top: false, bottom: false }); return }
+    if (x < innerWidth * 0.3) en?.prev()
+    else if (x > innerWidth * 0.7) en?.next()
+    else { clearTimeout(barsTimer.current); setBars({ top: true, bottom: true }) }
+  }
+  const annMenuRef = useRef(annMenu)
+  annMenuRef.current = annMenu
   const barsRef = useRef(bars)
   barsRef.current = bars
 

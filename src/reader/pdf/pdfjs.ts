@@ -7,7 +7,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 export { pdfjs }
 
-const assets = (dir: string) => new URL(`/pdfjs/${dir}/`, location.href).href
+const assets = (dir: string) => new URL(`${import.meta.env.BASE_URL}pdfjs/${dir}/`, location.href).href
 
 export async function openPdf(src: { data?: ArrayBuffer; url?: string }) {
   const task = pdfjs.getDocument({

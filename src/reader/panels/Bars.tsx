@@ -5,6 +5,7 @@ import type { Overlay } from '../Reader'
 import { navigate } from '../../lib/store'
 import { backend } from '../../lib/backend'
 import { formatDuration } from '../../lib/util'
+import { canFullscreen } from '../../lib/platform'
 import { IconBack, IconBookmark, IconContents, IconFullscreen, IconMusic, IconNotes, IconSearch, IconType } from '../../ui/icons'
 import type { Chamber } from '../../grand/chambers'
 import { NavFlourish } from '../../grand/ornaments'
@@ -41,7 +42,7 @@ export function TopBar({ show, book, rel, experience, setExperience, overlay, se
         <button aria-pressed={experience === 'pure'} onClick={() => setExperience('pure')} title="Pure Mode (F10)">Pure</button>
         <button aria-pressed={experience === 'grand'} onClick={() => setExperience('grand')} title="The Grand Library (F9)">Grand</button>
       </div>
-      <button className="icon-btn" aria-label="Toggle fullscreen" title="Fullscreen (F11)" onClick={() => backend.isFullscreen().then(f => backend.setFullscreen(!f))}><IconFullscreen /></button>
+      {canFullscreen && <button className="icon-btn" aria-label="Toggle fullscreen" title="Fullscreen (F11)" onClick={() => backend.isFullscreen().then(f => backend.setFullscreen(!f))}><IconFullscreen /></button>}
     </div>
   )
 }

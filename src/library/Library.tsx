@@ -6,7 +6,8 @@ import { relativeDate } from '../lib/util'
 import { Cover } from './Cover'
 import { bookMenuItems, createCollection, NameDialog, openBook, RemoveDialog, saveCollection } from './actions'
 import { useMenu } from '../ui/controls'
-import { IconGrid, IconList, IconSearch, IconText, Mark } from '../ui/icons'
+import { IconGrid, IconList, IconMenu, IconSearch, IconText, Mark } from '../ui/icons'
+import { deviceNoun, isTouch } from '../lib/platform'
 import { backend } from '../lib/backend'
 import { chamberById } from '../grand/chambers'
 
@@ -44,7 +45,9 @@ export function Library() {
   const collections = useStore(s => s.collections)
   const settings = useStore(s => s.settings)
   const q = useStore(s => s.libraryQuery)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilterState] = useState<Filter>('all')
+  const [navOpen, setNavOpen] = useState(false)
+  const setFilter = (f: Filter) => { setFilterState(f); setNavOpen(false) }
   const [removing, setRemoving] = useState<Book[] | null>(null)
   const [naming, setNaming] = useState<{ title: string; initial?: string; confirm: string; submit: (n: string) => void } | null>(null)
   const menu = useMenu()
@@ -114,7 +117,8 @@ export function Library() {
 
   return (
     <div className={`library ${chamber ? 'chambered' : ''}`} style={styleVars}>
-      <nav className="lib-nav" aria-label="Library">
+      {navOpen && <div className="lib-nav-scrim" onClick={() => setNavOpen(false)} />}
+      <nav className={`lib-nav ${navOpen ? 'open' : ''}`} aria-label="Library">
         <div className="wordmark"><Mark />Solaced</div>
         <div className="group">
           {([['all', 'All books'], ['reading', 'Reading'], ['unread', 'Unread'], ['finished', 'Finished'], ['onhold', 'On hold'], ['archived', 'Archived'], ['favorites', 'Favorites'], ['recent', 'Recently opened']] as [Filter, string][]).map(([f, l]) => (
@@ -143,6 +147,7 @@ export function Library() {
 
       <main className="lib-main">
         <header className="lib-head">
+          <button className="icon-btn lib-menu-btn" aria-label="Show library sections" aria-expanded={navOpen} onClick={() => setNavOpen(true)}><IconMenu /></button>
           <h1>{title}<span className="count">{visible.length}</span></h1>
           <div className="spacer" />
           <div className="lib-tools">
@@ -315,12 +320,14 @@ function EmptyLibrary() {
   return (
     <div className="empty">
       <h2>A quiet place for reading.</h2>
-      <p>Add your DRM-free books — EPUB, PDF, plain text, Markdown or HTML. They stay on this computer.</p>
+      <p>Add your DRM-free books — EPUB, PDF, plain text, Markdown or HTML. They stay on this {deviceNoun}.</p>
       <div className="actions">
         <button className="btn primary" onClick={() => pickAndImport(false)}>Import books</button>
-        <button className="btn" onClick={() => pickAndImport(true)}>Import a folder</button>
+        {!isTouch && <button className="btn" onClick={() => pickAndImport(true)}>Import a folder</button>}
       </div>
-      <p className="hint">You can also drop files anywhere in this window. Press Ctrl + Shift + P for all commands.</p>
+      {isTouch
+        ? <p className="hint">Choose books from the Files app, iCloud Drive or any folder on this device. Touch and hold a book for more options.</p>
+        : <p className="hint">You can also drop files anywhere in this window. Press Ctrl + Shift + P for all commands.</p>}
     </div>
   )
 }

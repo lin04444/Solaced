@@ -108,7 +108,7 @@ export async function loadAll() {
 export function toast(message: string, kind: Toast['kind'] = 'info', action?: Toast['action']) {
   const id = uid()
   set({ toasts: [...get().toasts, { id, message, kind, action }] })
-  setTimeout(() => dismissToast(id), kind === 'error' ? 7000 : 3800)
+  setTimeout(() => dismissToast(id), kind === 'error' ? 7000 : action ? 10000 : 3800)
 }
 export function dismissToast(id: string) {
   set({ toasts: get().toasts.filter(t => t.id !== id) })

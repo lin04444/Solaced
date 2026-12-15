@@ -1,3 +1,4 @@
+import { deviceNoun } from '../../lib/platform'
 import { useState, useSyncExternalStore } from 'react'
 import { orchestra, type Playlist } from './orchestra'
 import { AMBIENTS, type AmbientId } from './ambient'
@@ -61,7 +62,7 @@ export function OrchestraControls({ chamber }: { chamber: Chamber | null }) {
 
       <section aria-label="Playlists">
         <h3>Playlists</h3>
-        {state.playlists.length === 0 && <p className="muted small">Create a playlist and add music from your computer (MP3, FLAC, OGG, Opus, WAV, M4A). Solaced includes no recordings.</p>}
+        {state.playlists.length === 0 && <p className="muted small">Create a playlist and add music from your {deviceNoun} (MP3, FLAC, OGG, Opus, WAV, M4A). Solaced includes no recordings.</p>}
         <ul className="playlists">
           {state.playlists.map(p => (
             <li key={p.id} aria-current={p.id === openId}>
@@ -115,7 +116,7 @@ export function OrchestraControls({ chamber }: { chamber: Chamber | null }) {
 
       <section aria-label="Ambient sound">
         <h3>Ambience</h3>
-        <Field label="Ambient sound" hint="Synthesised on this computer">
+        <Field label="Ambient sound" hint={`Synthesised on this ${deviceNoun}`}>
           <Switch checked={playback.ambientOn} onChange={v => orchestra.setAmbientOn(v)} label="Ambient sound" />
         </Field>
         {AMBIENTS.map(a => (

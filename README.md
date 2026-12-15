@@ -34,6 +34,27 @@ also keep books where they are). The database, covers, logs and backups live in
 `%APPDATA%\app.solaced.reader`. Uninstall from *Settings → Apps*; your books and
 data are kept unless you choose to delete application data in the uninstaller.
 
+## iPhone and iPad (web app)
+
+The same Solaced runs on phones and tablets as an offline web app, built from
+the same code with a touch interface. It is published with GitHub Pages
+(workflow **Web app**, `.github/workflows/web.yml`) at
+https://lin04444.github.io/Solaced/ once Pages is enabled for the repository
+(*Settings → Pages → Source: GitHub Actions*).
+
+1. Open the address in **Safari** on the iPhone.
+2. Tap **Share → Add to Home Screen**. Solaced then opens full screen like an app and works without a connection.
+3. Tap **Import books** and choose EPUB, PDF, TXT, Markdown or HTML files from the Files app or iCloud Drive.
+
+Reading: tap the right side of the page to turn forward, the left side to turn
+back, the middle to show the controls. Touch and hold a book in the library for
+its menu.
+
+Books, notes and settings are stored only in the browser storage of that device
+and never uploaded. They are not shared with the Windows app; use *Settings →
+Privacy & Data → Create backup* to keep a copy (on iOS it is saved with
+*Save to Files*). Backups made on the iPhone include the book files.
+
 ## Using Solaced
 
 - **Add books**: *Import* in the library, or drag files and folders onto the window. Duplicates are detected by content.
@@ -60,6 +81,12 @@ npx tauri dev
 
 ```bash
 npx tauri build
+```
+
+The phone web app is built separately into `dist-web/`:
+
+```bash
+npm run build:web
 ```
 
 `tauri build` writes the installers to `src-tauri/target/release/bundle/`.
@@ -90,6 +117,8 @@ python3 tests/fixtures/make_fixtures.py
 npm run e2e
 ```
 
+`tests/e2e/mobile.cjs` checks the web app in an emulated iPhone (serve
+`dist-web/` first; see the comment at the top of the file).
 `tests/e2e/tauri-webdriver.mjs` drives the real desktop application through
 `tauri-driver` (see the comments at the top of the file).
 
@@ -102,7 +131,7 @@ npm run e2e
 | `src/reader` | Reader shell, EPUB/reflowable engine (foliate-js), PDF engine (PDF.js), panels |
 | `src/grand` | The Grand Library: chambers, ornaments, backgrounds, lighting, Chamber Cabinet, Chamber Orchestra |
 | `src/settings` | Settings, reading profiles, themes, shortcuts |
-| `src/styles` | Design tokens and modular stylesheets |
+| `src/styles` | Design tokens and modular stylesheets (`touch.css`: phone and tablet layout) |
 | `docs` | [Progress and known limitations](docs/PROGRESS.md), [shortcuts](docs/SHORTCUTS.md) |
 
 ## Licences

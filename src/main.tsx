@@ -3,8 +3,10 @@ import './styles/app.css'
 import './styles/reader.css'
 import './styles/grand.css'
 import './styles/pdf-textlayer.css'
+import './styles/touch.css'
 import { App } from './App'
 import { getBackend, setBackend } from './lib/backend'
+import { installLongPress, isIOS, isStandalone, isTouch, isWebApp } from './lib/platform'
 
 // Global error capture goes to the local log only.
 async function boot() {
@@ -16,6 +18,17 @@ async function boot() {
     backend.log('error', `${e.message} @ ${e.filename}:${e.lineno}`)
   })
   window.addEventListener('unhandledrejection', e => backend.log('error', `unhandled: ${String(e.reason?.message ?? e.reason)}`))
+  const root = document.documentElement
+  if (isTouch) { root.classList.add('touch'); installLongPress() }
+  if (isIOS) root.classList.add('ios')
+  if (isStandalone) root.classList.add('standalone')
+  if (isWebApp) {
+    root.classList.add('web')
+    // Ask the browser not to evict the library under storage pressure.
+    navigator.storage?.persist?.().catch(() => {})
+    // Offline support: the service worker caches the application itself.
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => backend.log('warn', `service worker: ${e?.message ?? e}`))
+  }
   // Disable the browser context menu outside of text inputs: this is a desktop application.
   window.addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement

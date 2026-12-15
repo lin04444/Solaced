@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AppSettings, BackupSummary } from '../lib/types'
 import { backend } from '../lib/backend'
 import { DEFAULT_SETTINGS } from '../lib/defaults'
@@ -7,6 +7,7 @@ import { formatDate } from '../lib/util'
 import { openJsonFile, saveTextAs } from '../lib/files'
 import { Field, Modal, Segmented, Slider, Switch } from '../ui/controls'
 import { IconBack } from '../ui/icons'
+import { isIOS, isStandalone, isTouch, isWebApp } from '../lib/platform'
 import { ReadingSettings } from './ReadingSettings'
 import { ShortcutSettings } from './Shortcuts'
 import { allChambers } from '../grand/chambers'
@@ -23,15 +24,19 @@ const SECTIONS = [
   { id: 'privacy', label: 'Privacy & Data' },
   { id: 'about', label: 'About' },
 ] as const
+// Keyboard shortcuts are of no use on a touch-only device.
+const VISIBLE_SECTIONS = SECTIONS.filter(s => !(isTouch && s.id === 'shortcuts'))
 
 const LEDES: Record<string, string> = {
   general: 'How Solaced starts and behaves.',
   appearance: 'The look of the application itself. Reading themes are under Reading.',
   reading: 'Profiles, themes and what the reader shows while you read.',
   shortcuts: 'Every action can be reached from the keyboard. Click “Add” and press a new combination.',
-  library: 'Where your books live and how they are imported.',
+  library: isWebApp ? 'How your books are imported and kept on this device.' : 'Where your books live and how they are imported.',
   grand: 'An optional, immersive way of reading. Chambers are arranged in the Chamber Cabinet.',
-  privacy: 'Everything stays on this computer. Solaced makes no network connections.',
+  privacy: isWebApp
+    ? 'Your books, notes and settings stay on this device. They are never uploaded; the app itself is only loaded from the web and then works offline.'
+    : 'Everything stays on this computer. Solaced makes no network connections.',
   about: '',
 }
 
@@ -46,7 +51,7 @@ export function Settings({ section = 'general' }: { section?: string }) {
     <div className="settings">
       <nav aria-label="Settings sections">
         <button className="back" onClick={back}><IconBack />Back</button>
-        {SECTIONS.map(s => (
+        {VISIBLE_SECTIONS.map(s => (
           <button key={s.id} className="nav-item" aria-current={s.id === current ? 'true' : undefined} onClick={() => navigate({ name: 'settings', section: s.id })}>{s.label}</button>
         ))}
       </nav>
@@ -118,6 +123,7 @@ function LibrarySettings() {
   return (
     <>
       <h3>Storage</h3>
+      {isWebApp ? <WebStorage /> : <>
       <Field label="Import mode" hint={s.importMode === 'managed' ? 'Books are copied into the library folder. The original files are left untouched.' : 'Books stay where they are; Solaced remembers their location.'}>
         <Segmented value={s.importMode} onChange={v => updateSettings({ importMode: v })} label="Import mode" options={[{ value: 'managed', label: 'Copy into library' }, { value: 'referenced', label: 'Leave in place' }]} />
       </Field>
@@ -125,6 +131,7 @@ function LibrarySettings() {
         <span className="code-path">{dir}</span>
         <button className="btn" onClick={chooseDir} disabled={busy}>{busy ? 'Moving…' : 'Change…'}</button>
       </Field>
+      </>}
       <Field label="Duplicates" hint="Recognised by file contents, not by name">
         <Segmented value={s.duplicates} onChange={v => updateSettings({ duplicates: v })} label="Duplicates" options={[{ value: 'skip', label: 'Skip' }, { value: 'keep', label: 'Import anyway' }]} />
       </Field>
@@ -133,9 +140,9 @@ function LibrarySettings() {
         <button className="btn" onClick={async () => {
           try { const missing = await backend.checkMissing(); await refreshBooks(); toast(missing.length ? `${missing.length} ${missing.length === 1 ? 'book is' : 'books are'} missing its file.` : 'All book files are in place.') } catch (e) { reportError(e) }
         }}>Check for missing files</button>
-        <span className="muted small">{books.length} books · {managed} copied into the library · {books.length - managed} referenced</span>
+        {!isWebApp && <span className="muted small">{books.length} books · {managed} copied into the library · {books.length - managed} referenced</span>}
       </div>
-      <p className="help">Removing a book from the library never deletes its file unless you explicitly choose to move it to the Recycle Bin.</p>
+      {!isWebApp && <p className="help">Removing a book from the library never deletes its file unless you explicitly choose to move it to the Recycle Bin.</p>}
     </>
   )
 }
@@ -172,7 +179,7 @@ function GrandSettingsSection() {
           <Field label="Dimming"><Slider label={`${PERIOD_LABELS[p]} dimming`} value={sch.periods[p].dim} min={0} max={0.8} step={0.05} format={v => `${Math.round(v * 100)}%`} onChange={v => setSch({ periods: { ...sch.periods, [p]: { ...sch.periods[p], dim: v } } })} /></Field>
         </div>
       ))}
-      <p className="help">Ambient sounds ({AMBIENTS.map(a => a.name.toLowerCase()).join(', ')}) are synthesised on this computer and only play after you switch them on in the Chamber Orchestra.</p>
+      <p className="help">Ambient sounds ({AMBIENTS.map(a => a.name.toLowerCase()).join(', ')}) are synthesised on this {isTouch ? 'device' : 'computer'} and only play after you switch them on in the Chamber Orchestra.</p>
     </>
   )
 }
@@ -186,6 +193,11 @@ function Privacy() {
   const backup = async () => {
     setBusy(true)
     try {
+      if (isWebApp) {
+        // The web app hands the file to the browser (download, or "Save to Files" on iOS).
+        await backend.createBackup('', true)
+        return
+      }
       const dirs = await backend.pickFiles({ directory: true, title: 'Choose where to save the backup' })
       if (!dirs?.length) return
       const path = await backend.createBackup(dirs[0], true)
@@ -250,8 +262,9 @@ function Privacy() {
           try { await backend.clearReadingHistory(); await refreshBooks(); toast('Reading history cleared') } catch (e) { reportError(e) }
         }}>Clear reading history…</button>
       </div>
-      <h3>Data location</h3>
-      {info && (
+      {isWebApp && <UndoRestore />}
+      {!isWebApp && <h3>Data location</h3>}
+      {info && !isWebApp && (
         <dl className="facts-list">
           <dt>Application data</dt><dd><span className="code-path">{info.dataDir}</span></dd>
           <dt>Database</dt><dd><span className="code-path">{info.dbPath}</span></dd>
@@ -274,12 +287,50 @@ function Privacy() {
   )
 }
 
+/** Web app: how much the library occupies, and whether the browser keeps it safe from eviction. */
+function WebStorage() {
+  const [est, setEst] = useState<{ usage: number; quota: number; persisted: boolean } | null>(null)
+  useEffect(() => {
+    Promise.all([navigator.storage?.estimate?.(), navigator.storage?.persisted?.()])
+      .then(([e, p]) => setEst({ usage: e?.usage ?? 0, quota: e?.quota ?? 0, persisted: !!p }))
+      .catch(() => {})
+  }, [])
+  const mb = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`
+  return (
+    <>
+      <p className="help">Imported books are copied into this app's storage on this device. The originals in the Files app are not changed.</p>
+      {est && <p className="help">In use: {mb(est.usage)}{est.quota ? ` of ${mb(est.quota)} available` : ''}. {est.persisted
+        ? 'The browser has agreed to keep this data.'
+        : 'The browser may clear this data if the app goes unused for a long time or the device runs out of space. Make a backup now and then (Privacy & Data).'}</p>}
+      {isIOS && !isStandalone && <p className="help"><b>Tip:</b> add Solaced to your Home Screen (Share → Add to Home Screen). It then opens full screen, works offline and keeps its data more reliably.</p>}
+    </>
+  )
+}
+
+function UndoRestore() {
+  const [snap, setSnap] = useState<{ savedAt: number } | null>(null)
+  useEffect(() => { import('../lib/backend-browser').then(m => m.lastRestoreSnapshot()).then(setSnap).catch(() => {}) }, [])
+  if (!snap) return null
+  return (
+    <>
+      <h3>Last restore</h3>
+      <div className="row-actions">
+        <button className="btn" onClick={async () => {
+          if (!await backend.confirm(`Return your library to how it was on ${formatDate(snap.savedAt)}, before the last restore?`, { title: 'Undo last restore', okLabel: 'Undo restore' })) return
+          const m = await import('../lib/backend-browser')
+          if (await m.undoLastRestore()) location.reload()
+        }}>Undo last restore…</button>
+      </div>
+    </>
+  )
+}
+
 function About() {
   const info = useStore(st => st.info)
   return (
     <>
       <div className="about-mark">
-        <img src="/icon.svg" alt="" />
+        <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
         <div>
           <div className="wordmark" style={{ fontSize: 28 }}>Solaced</div>
           <div className="muted">A quiet place for reading. · Version {info?.version ?? '—'}</div>

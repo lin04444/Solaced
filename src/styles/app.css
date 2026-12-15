@@ -349,3 +349,5 @@ p.small, span.small, .muted.small { font-size: var(--t-12); line-height: 1.5; }
 .licenses li { margin-bottom: var(--s2); }
 .period-row { border-bottom: 1px solid var(--line); padding: var(--s2) 0; }
 .profile-editor .preview-box { max-height: 200px; }
+/* Touch layouts only (see touch.css). */
+.lib-menu-btn, .lib-nav-scrim { display: none; }
