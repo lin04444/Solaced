@@ -1,0 +1,25 @@
+import { createRoot } from 'react-dom/client'
+import './styles/app.css'
+import './styles/reader.css'
+import './styles/grand.css'
+import './styles/pdf-textlayer.css'
+import { App } from './App'
+import { getBackend, setBackend } from './lib/backend'
+
+// Global error capture goes to the local log only.
+async function boot() {
+  const backend = await getBackend()
+  setBackend(backend)
+  window.addEventListener('error', e => backend.log('error', `${e.message} @ ${e.filename}:${e.lineno}`))
+  window.addEventListener('unhandledrejection', e => backend.log('error', `unhandled: ${String(e.reason?.message ?? e.reason)}`))
+  // Disable the browser context menu outside of text inputs: this is a desktop application.
+  window.addEventListener('contextmenu', e => {
+    const t = e.target as HTMLElement
+    if (!t.closest('input, textarea, .selectable')) e.preventDefault()
+  })
+  createRoot(document.getElementById('root')!).render(<App />)
+}
+
+boot().catch(e => {
+  document.getElementById('root')!.textContent = `Solaced could not start: ${e?.message ?? e}`
+})

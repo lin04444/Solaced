@@ -6,3 +6,4 @@ src-tauri/gen/schemas
 test-results
 tests/e2e/out
 .DS_Store
+public/pdfjs/

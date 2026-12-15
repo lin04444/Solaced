@@ -1,0 +1,100 @@
+/* The Grand Library — chamber stage, chamber-styled controls and transitions. */
+.grand-stage { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.grand-stage img { user-select: none; }
+.grand-front { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.reader.grand { background: var(--g-surround); }
+.reader.grand .engine-host { z-index: 1; background: transparent; }
+.reader.grand .reader-state { color: var(--g-muted); }
+
+.g-flicker { animation: g-flicker 5.5s ease-in-out infinite alternate; }
+@keyframes g-flicker { 0% { opacity: .92 } 30% { opacity: 1 } 55% { opacity: .95 } 80% { opacity: .99 } 100% { opacity: .93 } }
+.reader.no-motion .g-flicker { animation: none; }
+
+/* Navigation dressed for the chamber */
+.reader.grand .rbar { background: color-mix(in srgb, var(--g-surround) 94%, transparent); color: var(--g-on-surround); border-color: color-mix(in srgb, var(--g-accent) 45%, transparent); backdrop-filter: blur(6px); }
+.reader.grand .rbar .title { font-family: var(--g-heading); letter-spacing: .06em; color: color-mix(in srgb, var(--g-on-surround) 70%, transparent); }
+.reader.grand .rbar .title b { color: var(--g-on-surround); font-weight: 400; }
+.reader.grand .rbar .icon-btn, .reader.grand .rbar .back { color: color-mix(in srgb, var(--g-on-surround) 72%, transparent); }
+.reader.grand .rbar .icon-btn:hover, .reader.grand .rbar .icon-btn[aria-pressed="true"], .reader.grand .rbar .back:hover { color: var(--g-accent); background: color-mix(in srgb, var(--g-accent) 12%, transparent); }
+.reader.grand .rbar .segmented { border-color: color-mix(in srgb, var(--g-accent) 50%, transparent); }
+.reader.grand .rbar .segmented button { color: color-mix(in srgb, var(--g-on-surround) 75%, transparent); font-family: var(--g-heading); letter-spacing: .04em; }
+.reader.grand .rbar .segmented button[aria-pressed="true"] { background: var(--g-accent); color: var(--g-surround); }
+.reader.grand .rbar .sep { background: color-mix(in srgb, var(--g-accent) 40%, transparent); }
+.reader.grand .rbar .row { color: color-mix(in srgb, var(--g-on-surround) 70%, transparent); font-family: var(--g-heading); }
+.reader.grand .rbar .range::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--g-accent) var(--fill), color-mix(in srgb, var(--g-accent) 25%, transparent) var(--fill)); }
+.reader.grand .rbar .range::-webkit-slider-thumb { background: var(--g-accent); }
+.reader.grand .sheet { box-shadow: 0 0 0 1px color-mix(in srgb, var(--g-accent) 40%, transparent), 0 30px 80px -20px rgba(0,0,0,.5); }
+.reader.grand .sheet-head h2 { font-family: var(--g-heading); letter-spacing: .03em; }
+.reader.grand .sheet-head { border-bottom: 1px solid color-mix(in srgb, var(--g-accent) 35%, transparent); margin-bottom: var(--s3); }
+.reader.grand .toc-list button { font-family: var(--g-body); }
+
+/* Ceremonial transition into a chamber: a brief veil of the chamber's colour. */
+.chamber-transition { position: absolute; inset: 0; z-index: 60; pointer-events: none; animation: chamber-veil ease-out forwards; }
+@keyframes chamber-veil { 0% { opacity: 1 } 35% { opacity: 1 } 100% { opacity: 0 } }
+
+
+/* Chamber Orchestra */
+.orchestra section { padding-bottom: var(--s3); border-bottom: 1px solid var(--r-line, var(--line)); margin-bottom: var(--s2); }
+.orchestra section:last-child { border-bottom: 0; }
+.orchestra .transport .now { padding: var(--s2) 0 var(--s3); }
+.orchestra .now-title { font-family: var(--g-heading, var(--font-serif)); font-size: var(--t-18); line-height: 1.3; }
+.orchestra .buttons { display: flex; align-items: center; justify-content: center; gap: var(--s3); margin-bottom: var(--s3); }
+.orchestra .buttons .play { min-width: 96px; }
+.orchestra .playlists, .orchestra .tracks { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.orchestra .playlists li { display: flex; align-items: center; gap: var(--s2); }
+.orchestra .pl-name { flex: 1; text-align: left; border: 0; background: none; color: inherit; padding: 7px var(--s2); border-radius: 4px; cursor: pointer; display: flex; gap: var(--s2); align-items: baseline; font-size: var(--t-14); }
+.orchestra .pl-name:hover, .orchestra li[aria-current="true"] > .pl-name { background: var(--r-hover, var(--hover)); }
+.orchestra .badge { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: .7; }
+.orchestra .pl-form { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
+.orchestra .pl-form .input { flex: 1; }
+.orchestra .pl-detail { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--r-line, var(--line)); border-radius: 6px; }
+.orchestra .pl-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s2); }
+.orchestra .tracks { counter-reset: tr; }
+.orchestra .tracks li { display: flex; align-items: center; gap: 2px; font-size: var(--t-13); }
+.orchestra .tracks li::before { counter-increment: tr; content: counter(tr); width: 22px; color: var(--r-fg-3, var(--fg-3)); font-variant-numeric: tabular-nums; font-size: var(--t-11); }
+.orchestra .tr-title { flex: 1; text-align: left; border: 0; background: none; color: inherit; padding: 5px 4px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
+.orchestra .tr-title:hover { background: var(--r-hover, var(--hover)); }
+.orchestra .tracks li[aria-current="true"] .tr-title { font-weight: 600; }
+.orchestra .tracks .icon-btn { width: 26px; height: 26px; font-size: 13px; }
+.orchestra .suggestion { margin-top: var(--s3); }
+.orchestra .range { flex: 1; }
+
+/* Chamber Cabinet */
+.cabinet { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.cabinet .page-bar .spacer { flex: 1; }
+.cab-title { font-family: var(--font-display); font-weight: 400; font-size: var(--t-22); }
+.cab-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr 380px; }
+.cab-list { border-right: 1px solid var(--line); padding: var(--s4); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.cab-item { display: flex; align-items: center; gap: var(--s3); border: 0; background: none; padding: 8px var(--s2); border-radius: var(--r-md); cursor: pointer; text-align: left; color: var(--fg-2); font-size: var(--t-13); }
+.cab-item:hover, .cab-item[aria-current="true"] { background: var(--bg-2); color: var(--fg); }
+.cab-item .swatch { width: 22px; height: 22px; border-radius: 4px; flex: none; }
+.cab-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cab-item .numeral { font-family: "Cormorant Garamond", serif; color: var(--fg-3); }
+.cab-item .badge { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-3); }
+.cab-main { padding: var(--s5); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.cab-preview { position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: 62vh; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong), 0 20px 50px -24px rgba(0,0,0,.45); }
+.cab-preview .grand-front { z-index: 2; }
+.cab-actions { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.cab-desc { font-family: var(--font-serif); color: var(--fg-2); font-size: var(--t-14); line-height: 1.6; max-width: 70ch; margin: 0; }
+.cab-panel { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.cab-panel .tabs { display: flex; gap: var(--s4); padding: var(--s3) var(--s5) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.cab-panel .tabs button { border: 0; background: none; padding: var(--s2) 0; font-size: var(--t-13); color: var(--fg-2); cursor: pointer; border-bottom: 1px solid transparent; margin-bottom: -1px; }
+.cab-panel .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+.cab-fields { flex: 1; overflow-y: auto; padding: var(--s3) var(--s5) var(--s7); }
+.cab-fields .field { grid-template-columns: 116px 1fr; }
+.cab-fields h3 { font-size: var(--t-11); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-2); font-weight: 500; margin: var(--s5) 0 var(--s2); }
+.cab-fields .help { font-size: var(--t-12); color: var(--fg-2); }
+.cab-fields .textarea, .cab-fields .input { width: 100%; }
+.cab-text p { margin: 0 0 0; text-indent: 1.4em; }
+.cab-text p.first { text-indent: 0; }
+.cab-text .cab-opening { text-align: center; margin: .6em 0 1.6em; }
+.cab-text .cab-num { font-family: var(--heading); font-size: .72em; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
+.cab-text .cab-opening h2 { font-family: var(--heading); font-weight: 400; margin: .25em 0 0; line-height: 1.15; }
+.cab-text .cab-opening::after { content: ''; display: block; width: 3em; height: 1px; background: var(--accent); margin: .8em auto 0; }
+.cab-text .cab-break { height: 1em; margin: 1em auto; width: 5em; background: center / contain no-repeat; }
+.cab-text p.first::first-letter { float: left; font-family: var(--heading); font-size: calc(var(--initial-size) * 1em); line-height: .82; margin: .06em .1em 0 0; color: var(--accent); }
+.cab-text[data-initial="none"] p.first::first-letter { float: none; font: inherit; color: inherit; margin: 0; }
+.cab-text[data-initial="minimal"] p.first::first-letter { color: inherit; font-family: inherit; }
+.cab-text[data-initial="engraved"] p.first::first-letter { color: inherit; text-shadow: .03em .03em 0 var(--accent); }
+.cab-text[data-initial="gold"] p.first::first-letter { border: 3px double var(--accent); padding: .08em .1em 0; line-height: .9; }
+@media (max-width: 1180px) { .cab-body { grid-template-columns: 180px 1fr 330px; } }

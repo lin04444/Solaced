@@ -1,0 +1,88 @@
+// Platform adapter. In the desktop app every call goes to the Rust backend.
+// When the UI runs in a plain browser (development and automated UI tests only)
+// a local in-browser implementation is used instead — it is never shipped as a
+// separate product and has no network access either.
+import type {
+  Annotation, AppInfo, BackupSummary, Book, BookPatch, Collection, ImportOptions, ImportReport,
+} from './types'
+
+export interface ProgressUpdate { location: string; progress: number; chapter: string; secondsDelta: number }
+
+export interface Backend {
+  kind: 'tauri' | 'browser'
+  appInfo(): Promise<AppInfo>
+  listBooks(): Promise<Book[]>
+  updateBook(id: string, patch: BookPatch): Promise<Book>
+  saveProgress(id: string, update: ProgressUpdate): Promise<void>
+  removeBooks(ids: string[], deleteFiles: boolean): Promise<string[]>
+  importPaths(paths: string[], opts: ImportOptions): Promise<ImportReport>
+  readBookFile(id: string): Promise<ArrayBuffer>
+  readBookText(id: string): Promise<{ text: string; encoding: string }>
+  /** A streaming URL for large PDFs, or null when bytes must be used. */
+  bookUrl(id: string): Promise<string | null>
+  saveCover(id: string, bytes: Uint8Array): Promise<Book>
+  setCoverFromFile(id: string, path: string): Promise<Book>
+  removeCover(id: string): Promise<Book>
+  coverUrl(book: Book): string | null
+  checkMissing(): Promise<string[]>
+  reconnectBook(id: string, path: string, force: boolean): Promise<{ book: Book; matches: boolean }>
+  relocateLibrary(dir: string): Promise<number>
+  listCollections(): Promise<Collection[]>
+  saveCollection(c: Collection): Promise<void>
+  deleteCollection(id: string): Promise<void>
+  listAnnotations(bookId?: string): Promise<Annotation[]>
+  saveAnnotation(a: Annotation): Promise<void>
+  deleteAnnotation(id: string): Promise<void>
+  kvAll(): Promise<Record<string, unknown>>
+  kvSet(key: string, value: unknown): Promise<void>
+  clearReadingHistory(): Promise<void>
+  createBackup(dir: string | null, includeCovers: boolean): Promise<string>
+  inspectBackup(path: string): Promise<BackupSummary>
+  restoreBackup(path: string, mode: 'replace' | 'merge'): Promise<string>
+  writeTextFile(path: string, contents: string): Promise<void>
+  readTextFile(path: string): Promise<string>
+  authorizeMedia(path: string): Promise<boolean>
+  fileUrl(path: string): string
+  importBackground(path: string): Promise<string>
+  listSystemFonts(): Promise<string[]>
+  log(level: 'info' | 'warn' | 'error', message: string): void
+  pickFiles(o: { multiple?: boolean; directory?: boolean; filters?: { name: string; extensions: string[] }[]; title?: string }): Promise<string[] | null>
+  pickSavePath(defaultName: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>
+  confirm(message: string, o?: { title?: string; okLabel?: string; cancelLabel?: string; kind?: 'warning' | 'info' }): Promise<boolean>
+  setFullscreen(on: boolean): Promise<void>
+  isFullscreen(): Promise<boolean>
+  setWindowTheme(dark: boolean, background: string): Promise<void>
+  showWindow(): Promise<void>
+  onDragDrop(cb: (e: { type: 'enter' | 'leave' | 'drop'; paths: string[] }) => void): () => void
+  onImportProgress(cb: (p: { done: number; total: number; current?: string }) => void): () => void
+}
+
+export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
+export class BackendError extends Error {
+  kind: string
+  constructor(kind: string, message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
+
+export function toError(e: unknown): BackendError {
+  if (e instanceof BackendError) return e
+  if (e && typeof e === 'object' && 'message' in e && 'kind' in e)
+    return new BackendError(String((e as { kind: string }).kind), String((e as { message: string }).message))
+  if (e instanceof Error) return new BackendError('unknown', e.message)
+  return new BackendError('unknown', String(e))
+}
+
+let backendPromise: Promise<Backend> | null = null
+export function getBackend(): Promise<Backend> {
+  backendPromise ??= isTauri
+    ? import('./backend-tauri').then(m => m.createTauriBackend())
+    : import('./backend-browser').then(m => m.createBrowserBackend())
+  return backendPromise
+}
+
+/** Synchronous access once initialised (set by the app bootstrap). */
+export let backend: Backend
+export function setBackend(b: Backend) { backend = b }
