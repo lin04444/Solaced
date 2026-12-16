@@ -108,6 +108,28 @@ const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); c
   await page.keyboard.press('Control+l'); await page.waitForTimeout(1200)
   await shot('14-library-after')
 
+  // Continuous (scrolled) reading: the position must keep advancing while the
+  // reading position is saved (regression: it used to jump back to the start).
+  await page.locator('.grid-item', { hasText: 'The Quiet Hours' }).first().dblclick()
+  await page.waitForSelector('.reader foliate-view', { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(2000)
+  await page.mouse.move(640, 2); await page.waitForTimeout(500)
+  await page.locator('.rbar.top [aria-label="Appearance"]').click(); await page.waitForTimeout(500)
+  await page.locator('.sheet button', { hasText: 'Continuous' }).first().click(); await page.waitForTimeout(800)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1200)
+  await page.mouse.move(640, 420)
+  const frac = () => page.evaluate(() => document.querySelector('foliate-view')?.lastLocation?.fraction ?? 0)
+  const f0 = await frac()
+  for (let i = 0; i < 30; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(40) }
+  await page.waitForTimeout(1500)
+  const f1 = await frac()
+  check('continuous mode keeps its scroll position', f1 > f0 + 0.02, `${f0.toFixed(3)} → ${f1.toFixed(3)}`)
+  await page.mouse.move(640, 2); await page.waitForTimeout(500)
+  await page.locator('.rbar.top [aria-label="Appearance"]').click(); await page.waitForTimeout(500)
+  await page.locator('.sheet button', { hasText: /^(Paginated|Page by page)$/ }).first().click().catch(() => {}); await page.waitForTimeout(500)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500)
+  await page.keyboard.press('Control+l'); await page.waitForTimeout(1000)
+
   // PDF
   await page.locator('.grid-item', { hasText: 'Field Notes' }).first().dblclick()
   await page.waitForSelector('.pdf-page canvas', { timeout: 15000 }).catch(() => {})

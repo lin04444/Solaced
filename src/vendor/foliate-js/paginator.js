@@ -300,6 +300,9 @@ class View {
             'column-width': 'auto',
             'height': 'auto',
             'width': 'auto',
+            // Solaced: undo `overflow: hidden` left by columnize() when switching
+            // from pages to scrolling; otherwise touch scrolling is trapped in the frame
+            'overflow': 'visible',
         })
         setStylesImportant(doc.body, {
             [vertical ? 'max-height' : 'max-width']: `${columnWidth}px`,

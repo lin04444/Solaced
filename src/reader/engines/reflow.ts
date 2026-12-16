@@ -173,6 +173,8 @@ export class ReflowEngine implements ReaderEngine {
     this.cb.onRelocate(rel)
   }
 
+  private lastCss: [string, string] | null = null
+
   apply(view: EngineView) {
     this.current = view
     if (this.view?.renderer) this.applyNow(view)
@@ -181,7 +183,13 @@ export class ReflowEngine implements ReaderEngine {
   private applyNow(v: EngineView) {
     const r = this.view.renderer
     const c = v.config
-    if (typeof r.setStyles === 'function') r.setStyles(buildReaderCss(c, v.theme, v.grand))
+    // Only restyle when something changed: restyling re-lays out the book, which in
+    // scrolled mode jumps back to the last anchor while the reader is scrolling.
+    const css = buildReaderCss(c, v.theme, v.grand)
+    if (typeof r.setStyles === 'function' && (css[0] !== this.lastCss?.[0] || css[1] !== this.lastCss?.[1])) {
+      this.lastCss = css
+      r.setStyles(css)
+    }
     const set = (k: string, val: string) => { if (r.getAttribute(k) !== val) r.setAttribute(k, val) }
     set('flow', c.flow)
     set('max-inline-size', `${c.maxWidth}px`)
