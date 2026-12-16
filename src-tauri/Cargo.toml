@@ -1,6 +1,6 @@
 [package]
 name = "solaced"
-version = "1.0.0"
+version = "1.0.1"
 description = "Solaced — a quiet place for reading."
 authors = ["Solaced"]
 license = "MIT"

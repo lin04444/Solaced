@@ -18,11 +18,11 @@ The Windows installers are built by GitHub Actions on every push
 
 | Artifact | Contents |
 | --- | --- |
-| `Solaced-windows` | `Solaced_1.0.0_x64-setup.exe` (NSIS installer, per-user, no admin rights needed) and `Solaced_1.0.0_x64_en-US.msi` |
+| `Solaced-windows` | `Solaced_1.0.1_x64-setup.exe` (NSIS installer, per-user, no admin rights needed) and `Solaced_1.0.1_x64_en-US.msi` |
 | `Solaced-windows-portable` | `solaced.exe`, runs without installation |
 
 1. Open the repository's **Actions** tab, choose the latest successful **Build** run and download `Solaced-windows`.
-2. Unzip it and run `Solaced_1.0.0_x64-setup.exe`.
+2. Unzip it and run `Solaced_1.0.1_x64-setup.exe`.
 3. The installers are not code-signed. Windows SmartScreen may show *"Windows protected your PC"*: choose **More info → Run anyway**.
 
 Solaced uses the Microsoft Edge WebView2 runtime, which is part of Windows 10

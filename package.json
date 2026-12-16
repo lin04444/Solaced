@@ -1,7 +1,7 @@
 {
   "name": "solaced",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Solaced \u2014 a quiet place for reading.",
   "type": "module",
   "scripts": {
