@@ -1,6 +1,8 @@
 import type { Book, ReadingConfig } from '../../lib/types'
 import { LAYOUT_PRESETS } from '../../lib/defaults'
-import { allProfiles, allThemes, navigate, profileById, updateBook, updateSettings, useStore, toast } from '../../lib/store'
+import { allProfiles, allThemes, bookOverrides, navigate, profileById, setBookOverrides, updateBook, updateSettings, useStore, toast } from '../../lib/store'
+import { allChambers } from '../../grand/chambers'
+import type { Experience } from '../../lib/types'
 import { contrastRatio } from '../../lib/util'
 import { Field, Segmented, Slider, Switch } from '../../ui/controls'
 import { FontPicker } from '../../ui/FontPicker'
@@ -151,7 +153,36 @@ export function AppearancePanel({ book, config, scope, setScope, onChange, onClo
           <Field label="Hide cursor after"><Slider label="Hide cursor after" value={c.cursorHideMs} min={500} max={10000} step={250} format={v => `${(v / 1000).toFixed(1)} s`} onChange={v => onChange({ cursorHideMs: v })} /></Field>
           <Field label="Open in Pure Mode"><Switch checked={c.pureByDefault} onChange={v => onChange({ pureByDefault: v })} label="Open in Pure Mode" /></Field>
         </section>
+
+        <BookAtmosphere book={book} />
       </div>
     </Sheet>
+  )
+}
+
+/** Settings that belong to this book alone, whatever the scope above. */
+function BookAtmosphere({ book }: { book: Book }) {
+  useStore(s => s.kv.chambers)
+  const o = bookOverrides(book)
+  const active = useStore(s => s.settings.grand.activeChamberId)
+  const chambers = allChambers()
+  return (
+    <section>
+      <h3>This book’s atmosphere</h3>
+      <Field label="Opens in" htmlFor="ap-openin">
+        <select id="ap-openin" className="select" value={o.openIn ?? ''} onChange={e => setBookOverrides(book, { openIn: (e.target.value || null) as Experience | null })}>
+          <option value="">As usual</option>
+          <option value="standard">Standard Mode</option>
+          <option value="pure">Pure Mode</option>
+          <option value="grand">The Grand Library</option>
+        </select>
+      </Field>
+      <Field label="Chamber" htmlFor="ap-chamber" hint="Used when this book is read in The Grand Library.">
+        <select id="ap-chamber" className="select" value={o.chamberId ?? ''} onChange={e => setBookOverrides(book, { chamberId: e.target.value || null })}>
+          <option value="">The active chamber ({chambers.find(x => x.id === active)?.name ?? '—'})</option>
+          {chambers.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
+        </select>
+      </Field>
+    </section>
   )
 }

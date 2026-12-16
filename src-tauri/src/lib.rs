@@ -1,10 +1,12 @@
 //! Solaced desktop shell: local storage, importing and file access for the reader.
 mod backup;
 mod db;
+mod edition;
 mod error;
 mod library;
 mod log;
 mod meta;
+mod net;
 
 use db::{Annotation, Book, BookPatch, Collection, ProgressUpdate};
 use error::{AppError, AppResult};
@@ -23,6 +25,9 @@ pub struct AppState {
     backgrounds_dir: PathBuf,
     backups_dir: PathBuf,
     default_library_dir: PathBuf,
+    remote_covers_dir: PathBuf,
+    downloads_dir: PathBuf,
+    net: std::sync::Arc<net::Net>,
 }
 
 impl AppState {
@@ -42,6 +47,7 @@ struct AppInfo {
     backups_dir: String,
     log_path: String,
     default_library_dir: String,
+    remote_covers_dir: String,
     schema_version: i64,
     platform: String,
 }
@@ -58,6 +64,7 @@ fn app_info(app: tauri::AppHandle, state: State<AppState>) -> AppResult<AppInfo>
         backups_dir: state.backups_dir.to_string_lossy().into(),
         log_path: log::path().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
         default_library_dir: state.default_library_dir.to_string_lossy().into(),
+        remote_covers_dir: state.remote_covers_dir.to_string_lossy().into(),
         schema_version: db::schema_version(&conn)?,
         platform: std::env::consts::OS.into(),
     })
@@ -255,6 +262,126 @@ fn delete_annotation(state: State<AppState>, id: String) -> AppResult<()> {
     db::delete_annotation(&*state.conn()?, &id)
 }
 
+// ---------------- personal records ----------------
+
+#[tauri::command]
+fn list_records(state: State<AppState>, kind: Option<String>, book_id: Option<String>) -> AppResult<Vec<db::Record>> {
+    db::list_records(&*state.conn()?, kind.as_deref(), book_id.as_deref())
+}
+#[tauri::command]
+fn save_record(state: State<AppState>, record: db::Record) -> AppResult<()> {
+    db::save_record(&*state.conn()?, &record)
+}
+#[tauri::command]
+fn delete_record(state: State<AppState>, id: String) -> AppResult<()> {
+    db::delete_record(&*state.conn()?, &id)
+}
+
+// ---------------- network: discovery, URL import, downloads ----------------
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T> + Send + 'static) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|_| AppError::new("network", "The request was interrupted."))?
+}
+
+#[tauri::command]
+async fn net_fetch_text(app: tauri::AppHandle, url: String) -> AppResult<net::FetchedText> {
+    let n = app.state::<AppState>().net.clone();
+    blocking(move || n.fetch_text(&url)).await
+}
+
+#[tauri::command]
+async fn net_probe(app: tauri::AppHandle, url: String) -> AppResult<net::Probe> {
+    let n = app.state::<AppState>().net.clone();
+    blocking(move || n.probe(&url)).await
+}
+
+/// Remote covers are cached on disk and shown through the asset protocol, so
+/// the interface itself never loads anything from the network.
+#[tauri::command]
+async fn net_cache_image(app: tauri::AppHandle, url: String) -> AppResult<String> {
+    let state = app.state::<AppState>();
+    let n = state.net.clone();
+    let dir = state.remote_covers_dir.clone();
+    let p = blocking(move || n.cache_image(&url, &dir)).await?;
+    Ok(p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn download_start(app: tauri::AppHandle, id: String, url: String, name: String, max_bytes: Option<u64>) -> AppResult<net::Downloaded> {
+    let state = app.state::<AppState>();
+    let n = state.net.clone();
+    let dir = state.downloads_dir.clone();
+    let handle = app.clone();
+    let max = max_bytes.unwrap_or(net::MAX_DOWNLOAD_BYTES).min(net::MAX_DOWNLOAD_BYTES * 2);
+    blocking(move || {
+        let pid = id.clone();
+        let r = n.download(&id, &url, &dir, &name, max, &|received, total| {
+            let _ = handle.emit("download-progress", serde_json::json!({ "id": pid, "received": received, "total": total }));
+        });
+        match &r {
+            Ok(d) => log::info(&format!("download {id}: {} bytes, {}", d.size, d.format)),
+            Err(e) => log::warn(&format!("download {id} failed: {e}")),
+        }
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+fn download_cancel(state: State<AppState>, id: String) {
+    state.net.cancel(&id);
+}
+
+/// Removes the temporary folder of a finished, failed or imported download.
+#[tauri::command]
+fn download_discard(state: State<AppState>, id: String) -> AppResult<()> {
+    if !net::safe_id(&id) {
+        return Err(AppError::invalid("Invalid download id."));
+    }
+    let dir = state.downloads_dir.join(&id);
+    if dir.is_dir() {
+        std::fs::remove_dir_all(dir)?;
+    }
+    Ok(())
+}
+
+/// Moves a finished download out of the temporary folder into a folder the user chose.
+#[tauri::command]
+fn download_keep(state: State<AppState>, id: String, dir: String) -> AppResult<String> {
+    if !net::safe_id(&id) {
+        return Err(AppError::invalid("Invalid download id."));
+    }
+    let work = state.downloads_dir.join(&id);
+    let file = std::fs::read_dir(&work)?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.is_file() && p.extension().is_some_and(|e| e != "part"))
+        .ok_or_else(|| AppError::not_found("The downloaded file is no longer available."))?;
+    let target_dir = PathBuf::from(dir);
+    std::fs::create_dir_all(&target_dir).map_err(|_| AppError::new("storage", "The download folder is not available."))?;
+    let name = file.file_name().and_then(|s| s.to_str()).unwrap_or("book").to_string();
+    let mut dest = target_dir.join(&name);
+    let mut i = 2;
+    while dest.exists() {
+        let p = Path::new(&name);
+        dest = target_dir.join(format!("{} ({i}).{}", p.file_stem().and_then(|s| s.to_str()).unwrap_or("book"), p.extension().and_then(|s| s.to_str()).unwrap_or("")));
+        i += 1;
+    }
+    if std::fs::rename(&file, &dest).is_err() {
+        std::fs::copy(&file, &dest)?;
+    }
+    let _ = std::fs::remove_dir_all(work);
+    Ok(library::strip_verbatim(&dest))
+}
+
+#[tauri::command]
+fn replace_edition(state: State<AppState>, old_id: String, new_id: String, take_new_cover: bool) -> AppResult<edition::EditionResult> {
+    let conn = state.conn()?;
+    edition::replace(&conn, &state.covers_dir, &state.backups_dir.join("editions"), &old_id, &new_id, take_new_cover)
+}
+
 // ---------------- documents (settings, themes, profiles, chambers, audio) ----------------
 
 #[tauri::command]
@@ -411,7 +538,20 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         log::error(&format!("database open failed: {e}"));
         e
     })?;
+    let downloads_dir = data_dir.join("downloads");
+    // Partial downloads from an earlier session can be resumed; anything older than a week is cleared.
+    if let Ok(entries) = std::fs::read_dir(&downloads_dir) {
+        for e in entries.flatten() {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 7 * 86400);
+            if old {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
     let state = AppState {
+        net: std::sync::Arc::new(net::Net::new(&app.package_info().version.to_string())),
+        remote_covers_dir: paths.app_cache_dir().unwrap_or_else(|_| data_dir.join("cache")).join("remote-covers"),
+        downloads_dir,
         db: Mutex::new(conn),
         covers_dir: data_dir.join("covers"),
         backgrounds_dir: data_dir.join("backgrounds"),
@@ -424,6 +564,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let scope = app.asset_protocol_scope();
     let _ = scope.allow_directory(&state.covers_dir, true);
     let _ = scope.allow_directory(&state.backgrounds_dir, true);
+    let _ = std::fs::create_dir_all(&state.remote_covers_dir);
+    let _ = scope.allow_directory(&state.remote_covers_dir, true);
     app.manage(state);
     // The window starts hidden and the interface shows it after its first render.
     // Should that never happen (a script failure), show it anyway.
@@ -479,6 +621,17 @@ pub fn run() {
             import_background,
             list_system_fonts,
             log_message,
+            list_records,
+            save_record,
+            delete_record,
+            net_fetch_text,
+            net_probe,
+            net_cache_image,
+            download_start,
+            download_cancel,
+            download_discard,
+            download_keep,
+            replace_edition,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Solaced");

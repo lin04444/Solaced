@@ -1,9 +1,11 @@
 // Platform adapter. In the desktop app every call goes to the Rust backend.
 // When the UI runs in a plain browser (development and automated UI tests only)
 // a local in-browser implementation is used instead — it is never shipped as a
-// separate product and has no network access either.
+// separate product. Network access exists only for what the reader starts
+// (Discover, URL import, downloads) and never runs in the background unasked.
 import type {
-  Annotation, AppInfo, BackupSummary, Book, BookPatch, Collection, ImportOptions, ImportReport,
+  Annotation, AppInfo, BackupSummary, Book, BookPatch, Collection, Downloaded, FetchedText, ImportOptions, ImportReport,
+  PersonalRecord, RecordKind, UrlProbe,
 } from './types'
 
 export interface ProgressUpdate { location: string; progress: number; chapter: string; secondsDelta: number }
@@ -55,6 +57,25 @@ export interface Backend {
   showWindow(): Promise<void>
   onDragDrop(cb: (e: { type: 'enter' | 'leave' | 'drop'; paths: string[] }) => void): () => void
   onImportProgress(cb: (p: { done: number; total: number; current?: string }) => void): () => void
+
+  // Personal records (reading sessions, journal, characters, timeline)
+  listRecords(kind?: RecordKind, bookId?: string): Promise<PersonalRecord[]>
+  saveRecord(r: PersonalRecord): Promise<void>
+  deleteRecord(id: string): Promise<void>
+
+  // Network (Discover, URL import, downloads). All of it is user-initiated.
+  netFetchText(url: string): Promise<FetchedText>
+  netProbe(url: string): Promise<UrlProbe>
+  /** A displayable URL for a remote image (cached locally on the desktop). */
+  remoteImage(url: string): Promise<string>
+  downloadStart(id: string, url: string, name: string, maxBytes?: number): Promise<Downloaded>
+  downloadCancel(id: string): Promise<void>
+  downloadDiscard(id: string): Promise<void>
+  /** Moves a finished download into a folder the user chose and returns its path. */
+  downloadKeep(id: string, dir: string): Promise<string>
+  onDownloadProgress(cb: (p: { id: string; received: number; total: number | null }) => void): () => void
+  /** Moves a newly imported edition into an existing library entry; archives the old one first. */
+  replaceEdition(oldId: string, newId: string, takeNewCover: boolean): Promise<{ book: Book; archiveDir: string }>
 }
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window

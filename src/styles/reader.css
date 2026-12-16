@@ -221,3 +221,25 @@
 .reader[data-experience="pure"] .info-line { display: none; }
 .reader[data-experience="pure"] *, .reader[data-experience="pure"] *::before, .reader[data-experience="pure"] *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 .reader[data-experience="pure"] .pdf-page { box-shadow: none; }
+
+/* Long contents (webnovels): position, search, jump, volumes */
+.toc-head { display: flex; flex-direction: column; gap: var(--s2); padding: 0 var(--s5) var(--s3); border-bottom: 1px solid var(--r-line); margin-bottom: var(--s2); }
+.toc-head .input { height: 34px; font-size: var(--t-14); }
+.toc-position { font-size: var(--t-13); color: var(--r-fg-2); font-variant-numeric: tabular-nums; }
+.toc-jump { display: flex; gap: var(--s2); }
+.toc-jump .input { flex: 1; min-width: 0; }
+.toc-error { font-size: var(--t-12, 12px); color: var(--r-fg-2); }
+.toc-tools { display: flex; gap: var(--s4); align-items: center; flex-wrap: wrap; font-size: var(--t-13); color: var(--r-fg-2); }
+.toc-tools label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.sheet-body:has(> .toc-scroll) { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 0; }
+.toc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--s6); scrollbar-color: var(--r-line) transparent; }
+.toc-flat li { box-sizing: border-box; }
+.toc-flat button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toc-flat li.read > button, .toc-flat li.read .toc-volume > button:last-child { color: var(--r-fg-3, var(--r-fg-2)); opacity: .62; }
+.toc-volume { display: flex; align-items: center; }
+.toc-volume > button:last-child { flex: 1; min-width: 0; font-weight: 500; }
+.toc-list .toc-fold { width: 22px; flex: none; padding: 4px 0; display: grid; place-items: center; color: var(--r-fg-2); }
+.toc-fold svg { width: 14px; height: 14px; transition: transform .15s; }
+.toc-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.toc-mark { color: var(--r-fg-2); }
+.toc-flat button[aria-current="true"]::before { margin-left: 0; }

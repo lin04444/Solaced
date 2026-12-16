@@ -1,6 +1,6 @@
 //! Versioned local backups of library metadata, progress, annotations and settings.
 //! Book files themselves are never part of a backup (only optionally their covers).
-use crate::db::{self, Annotation, Book, Collection};
+use crate::db::{self, Annotation, Book, Collection, Record};
 use crate::error::{AppError, AppResult};
 use base64::Engine;
 use rusqlite::Connection;
@@ -23,6 +23,9 @@ pub struct Backup {
     pub collections: Vec<Collection>,
     pub annotations: Vec<Annotation>,
     pub kv: serde_json::Map<String, serde_json::Value>,
+    /// Reading sessions, journal entries, characters and timeline events (2.0+).
+    #[serde(default)]
+    pub records: Vec<Record>,
     /// book id -> base64 JPEG
     #[serde(default)]
     pub covers: BTreeMap<String, String>,
@@ -38,6 +41,7 @@ pub struct BackupSummary {
     pub books: usize,
     pub collections: usize,
     pub annotations: usize,
+    pub records: usize,
     pub settings_keys: Vec<String>,
     pub covers: usize,
 }
@@ -61,6 +65,7 @@ pub fn build(conn: &Connection, covers_dir: &Path, include_covers: bool, app_ver
         collections: db::list_collections(conn)?,
         annotations: db::list_annotations(conn, None)?,
         kv: db::kv_all(conn)?,
+        records: db::list_records(conn, None, None)?,
         covers,
     })
 }
@@ -110,6 +115,9 @@ fn validate(b: &Backup) -> AppResult<()> {
     if b.annotations.iter().any(|a| !ids.contains(a.book_id.as_str())) {
         return Err(AppError::invalid("The backup contains annotations for unknown books."));
     }
+    if b.records.iter().any(|r| r.book_id.as_deref().is_some_and(|id| !ids.contains(id))) {
+        return Err(AppError::invalid("The backup contains journal entries for unknown books."));
+    }
     Ok(())
 }
 
@@ -123,6 +131,7 @@ pub fn summarize(path: &Path) -> AppResult<BackupSummary> {
         books: b.books.len(),
         collections: b.collections.len(),
         annotations: b.annotations.len(),
+        records: b.records.len(),
         settings_keys: b.kv.keys().cloned().collect(),
         covers: b.covers.len(),
     })
@@ -133,7 +142,7 @@ pub fn summarize(path: &Path) -> AppResult<BackupSummary> {
 pub fn restore(conn: &Connection, covers_dir: &Path, b: Backup, mode: &str) -> AppResult<()> {
     let tx = conn.unchecked_transaction()?;
     if mode == "replace" {
-        tx.execute_batch("DELETE FROM annotations; DELETE FROM collection_books; DELETE FROM collections; DELETE FROM books; DELETE FROM kv;")?;
+        tx.execute_batch("DELETE FROM records; DELETE FROM annotations; DELETE FROM collection_books; DELETE FROM collections; DELETE FROM books; DELETE FROM kv;")?;
     } else if mode != "merge" {
         return Err(AppError::invalid("Unknown restore mode."));
     }
@@ -159,6 +168,13 @@ pub fn restore(conn: &Connection, covers_dir: &Path, b: Backup, mode: &str) -> A
             continue;
         }
         db::save_annotation(&tx, a)?;
+    }
+    let existing_rec: std::collections::HashSet<String> = db::list_records(&tx, None, None)?.into_iter().map(|r| r.id).collect();
+    for r in &b.records {
+        if mode == "merge" && existing_rec.contains(&r.id) {
+            continue;
+        }
+        db::save_record(&tx, r)?;
     }
     for (k, v) in &b.kv {
         if mode == "merge" && db::kv_get(&tx, k)?.is_some() {

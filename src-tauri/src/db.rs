@@ -69,6 +69,19 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     );
     "#,
+    // v2 — per-book personal records (reading sessions, journal entries,
+    // characters, timeline events). `data` is a JSON document owned by the UI.
+    r#"
+    CREATE TABLE records (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        book_id TEXT REFERENCES books(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        data TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX records_kind_book ON records(kind, book_id);
+    "#,
 ];
 
 pub fn open(path: &Path) -> AppResult<Connection> {
@@ -216,9 +229,13 @@ pub fn find_by_fingerprint(conn: &Connection, fp: &str) -> AppResult<Option<Book
         .optional()?)
 }
 
+/// Inserts or updates a book in place. Never `INSERT OR REPLACE`: SQLite
+/// implements REPLACE as delete + insert, and the delete would cascade to the
+/// book's annotations, collection memberships and journal.
 pub fn insert_book(conn: &Connection, b: &Book) -> AppResult<()> {
+    let updates = BOOK_COLS.split(',').skip(1).map(|c| format!("{c}=excluded.{c}")).collect::<Vec<_>>().join(",");
     conn.execute(
-        &format!("INSERT OR REPLACE INTO books ({BOOK_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)"),
+        &format!("INSERT INTO books ({BOOK_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29) ON CONFLICT(id) DO UPDATE SET {updates}"),
         params![
             b.id, b.title, b.author, b.description, b.language, b.published, b.publisher,
             b.series, b.series_index, b.identifier, b.format, b.file_path, b.managed,
@@ -418,7 +435,7 @@ pub fn save_annotation(conn: &Connection, a: &Annotation) -> AppResult<()> {
         return Err(AppError::invalid("Unknown annotation type."));
     }
     conn.execute(
-        &format!("INSERT OR REPLACE INTO annotations ({ANN_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
+        &format!("INSERT INTO annotations ({ANN_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,location=excluded.location,text=excluded.text,note=excluded.note,color=excluded.color,chapter=excluded.chapter,progress=excluded.progress,updated_at=excluded.updated_at"),
         params![a.id, a.book_id, a.kind, a.location, a.text, a.note, a.color, a.chapter, a.progress, a.created_at, a.updated_at],
     )?;
     Ok(())
@@ -426,6 +443,67 @@ pub fn save_annotation(conn: &Connection, a: &Annotation) -> AppResult<()> {
 
 pub fn delete_annotation(conn: &Connection, id: &str) -> AppResult<()> {
     conn.execute("DELETE FROM annotations WHERE id=?1", [id])?;
+    Ok(())
+}
+
+// ---------- personal records ----------
+
+pub const RECORD_KINDS: &[&str] = &["session", "journal", "character", "event"];
+const MAX_RECORD_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub id: String,
+    pub kind: String,
+    pub book_id: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub data: serde_json::Value,
+}
+
+fn row_record(r: &Row) -> rusqlite::Result<Record> {
+    let data: String = r.get(5)?;
+    Ok(Record {
+        id: r.get(0)?,
+        kind: r.get(1)?,
+        book_id: r.get(2)?,
+        created_at: r.get(3)?,
+        updated_at: r.get(4)?,
+        data: serde_json::from_str(&data).unwrap_or(serde_json::Value::Null),
+    })
+}
+
+pub fn list_records(conn: &Connection, kind: Option<&str>, book_id: Option<&str>) -> AppResult<Vec<Record>> {
+    let mut st = conn.prepare(
+        "SELECT id,kind,book_id,created_at,updated_at,data FROM records
+         WHERE (?1 IS NULL OR kind=?1) AND (?2 IS NULL OR book_id=?2) ORDER BY created_at",
+    )?;
+    let rows = st.query_map(params![kind, book_id], row_record)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub fn save_record(conn: &Connection, r: &Record) -> AppResult<()> {
+    if !RECORD_KINDS.contains(&r.kind.as_str()) {
+        return Err(AppError::invalid("Unknown record type."));
+    }
+    if r.id.is_empty() || r.id.len() > 100 {
+        return Err(AppError::invalid("Invalid record id."));
+    }
+    let data = serde_json::to_string(&r.data)?;
+    if data.len() > MAX_RECORD_BYTES {
+        return Err(AppError::invalid("This entry is too long."));
+    }
+    conn.execute(
+        "INSERT INTO records (id,kind,book_id,created_at,updated_at,data) VALUES (?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, book_id=excluded.book_id, updated_at=excluded.updated_at, data=excluded.data",
+        params![r.id, r.kind, r.book_id, r.created_at, r.updated_at, data],
+    )?;
+    Ok(())
+}
+
+pub fn delete_record(conn: &Connection, id: &str) -> AppResult<()> {
+    conn.execute("DELETE FROM records WHERE id=?1", [id])?;
     Ok(())
 }
 
@@ -522,10 +600,44 @@ mod tests {
     }
 
     #[test]
+    fn records_roundtrip_and_cascade() {
+        let c = open_memory().unwrap();
+        insert_book(&c, &sample("a")).unwrap();
+        let r = Record { id: "r1".into(), kind: "journal".into(), book_id: Some("a".into()), created_at: 1, updated_at: 1, data: serde_json::json!({"text": "A theory"}) };
+        save_record(&c, &r).unwrap();
+        save_record(&c, &Record { id: "s1".into(), kind: "session".into(), ..r.clone() }).unwrap();
+        assert!(save_record(&c, &Record { kind: "bogus".into(), ..r.clone() }).is_err());
+        assert_eq!(list_records(&c, Some("journal"), Some("a")).unwrap().len(), 1);
+        assert_eq!(list_records(&c, None, None).unwrap().len(), 2);
+        save_record(&c, &Record { data: serde_json::json!({"text": "Revised"}), updated_at: 2, ..r.clone() }).unwrap();
+        assert_eq!(list_records(&c, Some("journal"), None).unwrap()[0].data["text"], "Revised");
+        delete_book(&c, "a").unwrap();
+        assert!(list_records(&c, None, None).unwrap().is_empty());
+    }
+
+    #[test]
     fn kv_roundtrip() {
         let c = open_memory().unwrap();
         kv_set(&c, "settings", &serde_json::json!({"a": 1})).unwrap();
         assert_eq!(kv_get(&c, "settings").unwrap().unwrap()["a"], 1);
         assert!(kv_get(&c, "missing").unwrap().is_none());
+    }
+}
+
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+    /// 1.0.x lost annotations and collection memberships whenever a book was updated.
+    #[test]
+    fn updating_a_book_keeps_its_annotations_and_collections() {
+        let c = open_memory().unwrap();
+        insert_book(&c, &Book { id: "a".into(), title: "T".into(), format: "epub".into(), file_path: "/x".into(), fingerprint: "f".into(), status: "unread".into(), ..Default::default() }).unwrap();
+        save_annotation(&c, &Annotation { id: "n".into(), book_id: "a".into(), kind: "note".into(), location: "x".into(), text: "t".into(), note: "n".into(), color: "".into(), chapter: "".into(), progress: 0.1, created_at: 1, updated_at: 1 }).unwrap();
+        save_collection(&c, &Collection { id: "c".into(), name: "C".into(), created_at: 1, book_ids: vec!["a".into()] }).unwrap();
+        update_book(&c, "a", BookPatch { favorite: Some(true), ..Default::default() }).unwrap();
+        insert_book(&c, &get_book(&c, "a").unwrap()).unwrap();
+        assert_eq!(list_annotations(&c, Some("a")).unwrap().len(), 1);
+        assert_eq!(list_collections(&c).unwrap()[0].book_ids.len(), 1);
+        assert!(get_book(&c, "a").unwrap().favorite);
     }
 }

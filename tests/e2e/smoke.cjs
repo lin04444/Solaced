@@ -149,7 +149,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); c
   // Settings and cabinet
   await page.keyboard.press('Control+Comma'); await page.waitForTimeout(600)
   await shot('19-settings')
-  await page.locator('.nav-item', { hasText: 'Reading' }).click(); await page.waitForTimeout(500)
+  await page.locator('.nav-item', { hasText: /^Reading$/ }).click(); await page.waitForTimeout(500)
   await shot('20-settings-reading')
   await page.keyboard.press('Control+Shift+G'); await page.waitForTimeout(1500)
   await shot('21-cabinet')

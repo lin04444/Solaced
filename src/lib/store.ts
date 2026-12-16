@@ -11,6 +11,8 @@ export type View =
   | { name: 'details'; bookId: string }
   | { name: 'settings'; section?: string }
   | { name: 'cabinet' }
+  | { name: 'discover' }
+  | { name: 'remote'; providerId: string; remoteId: string }
 
 export interface Toast { id: string; message: string; kind: 'info' | 'error'; action?: { label: string; run: () => void } }
 
@@ -63,6 +65,8 @@ function mergeSettings(s: Partial<AppSettings> | undefined): AppSettings {
     info: { ...d.info, ...(s.info ?? {}) },
     librarySort: { ...d.librarySort, ...(s.librarySort ?? {}) },
     shortcuts: { ...(s.shortcuts ?? {}) },
+    sources: { ...d.sources, ...(s.sources ?? {}) },
+    personal: { ...d.personal, ...(s.personal ?? {}) },
     grand: {
       ...d.grand, ...(s.grand ?? {}),
       schedule: {
@@ -153,8 +157,14 @@ export function replaceBook(b: Book) {
 
 export async function updateBook(id: string, patch: BookPatch) {
   try {
+    const before = get().books.find(x => x.id === id)
     const b = await backend.updateBook(id, patch)
     replaceBook(b)
+    // Completion dates belong to the reader's history.
+    if (patch.status === 'finished' && before?.status !== 'finished') {
+      const done = { ...((get().kv.finishedAt ?? {}) as Record<string, number>), [id]: Date.now() }
+      saveKv('finishedAt', done)
+    }
     return b
   } catch (e) {
     reportError(e, 'The book could not be updated')
@@ -192,6 +202,12 @@ export async function importPaths(paths: string[]): Promise<ImportReport | null>
     if (report.unsupported) parts.push(`${report.unsupported} unsupported ${report.unsupported === 1 ? 'file' : 'files'} skipped`)
     if (parts.length) toast(parts.join(' · '), report.failed.length && !report.imported.length ? 'error' : 'info')
     if (report.failed.length) backend.log('warn', 'import failures: ' + report.failed.map(f => `${f.path}: ${f.reason}`).join('; '))
+    // A newer edition of a book already in the library? Offer to update it.
+    const editions = await import('../library/editions')
+    for (const b of report.imported) {
+      const old = editions.findEditionCandidate(b)
+      if (old) { editions.proposeEdition(old, b); break }
+    }
     return report
   } catch (e) {
     reportError(e, 'Import failed')
@@ -200,6 +216,29 @@ export async function importPaths(paths: string[]): Promise<ImportReport | null>
     un()
     set({ importing: null })
   }
+}
+
+/** Pick a file that is a newer edition of `bookId` and offer the update. */
+export async function importNewEdition(bookId: string) {
+  const old = get().books.find(b => b.id === bookId)
+  if (!old) return
+  const paths = await backend.pickFiles({ multiple: false, title: `Newer edition of “${old.title}”`, filters: [{ name: 'EPUB', extensions: ['epub'] }] })
+  if (!paths?.length) return
+  const s = get().settings
+  try {
+    const report = await backend.importPaths(paths, { mode: s.importMode, libraryDir: s.libraryDir, duplicates: 'keep' })
+    if (report.failed.length) { toast(report.failed[0].reason, 'error'); return }
+    const added = report.imported[0]
+    if (!added) return
+    if (added.fingerprint === old.fingerprint) {
+      await backend.removeBooks([added.id], false)
+      toast('This is the same file as the edition you already have.')
+      return
+    }
+    set({ books: [...get().books, added] })
+    const { proposeEdition } = await import('../library/editions')
+    proposeEdition(old, added)
+  } catch (e) { reportError(e, 'The edition could not be imported') }
 }
 
 export async function pickAndImport(directory = false) {
@@ -258,6 +297,16 @@ export function configForBook(book: Book): ReadingConfig {
   let overrides: Partial<ReadingConfig> = {}
   if (book.settings) try { overrides = JSON.parse(book.settings) } catch { /* ignore damaged overrides */ }
   return { ...DEFAULT_CONFIG, ...base, ...overrides }
+}
+
+/** Change a book's own overrides (undefined/null removes a key). */
+export function setBookOverrides(book: Book, patch: Partial<ReadingConfig>) {
+  const o: Record<string, unknown> = { ...bookOverrides(book) }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined || v === null) delete o[k]
+    else o[k] = v
+  }
+  return updateBook(book.id, { settings: Object.keys(o).length ? JSON.stringify(o) : null })
 }
 
 export function bookOverrides(book: Book): Partial<ReadingConfig> {

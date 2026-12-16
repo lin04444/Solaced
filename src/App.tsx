@@ -11,6 +11,9 @@ import type { SessionState } from './lib/types'
 const Reader = lazy(() => import('./reader/Reader').then(m => ({ default: m.Reader })))
 const BookDetails = lazy(() => import('./library/BookDetails').then(m => ({ default: m.BookDetails })))
 const Settings = lazy(() => import('./settings/Settings').then(m => ({ default: m.Settings })))
+const RemoteDetails = lazy(() => import('./discover/RemoteDetails').then(m => ({ default: m.RemoteDetails })))
+const UrlImportDialog = lazy(() => import('./discover/UrlImport').then(m => ({ default: m.UrlImportDialog })))
+const EditionDialog = lazy(() => import('./library/EditionDialog').then(m => ({ default: m.EditionDialog })))
 const ChamberCabinet = lazy(() => import('./grand/ChamberCabinet').then(m => ({ default: m.ChamberCabinet })))
 
 export function App() {
@@ -21,6 +24,7 @@ export function App() {
   const systemDark = useStore(s => s.systemDark)
   const importing = useStore(s => s.importing)
   const [dragging, setDragging] = useState(false)
+  const [urlImport, setUrlImport] = useState(false)
 
   useEffect(() => {
     loadAll().then(async () => {
@@ -61,13 +65,16 @@ export function App() {
       onCommand('import', () => { pickAndImport(false) }),
       onCommand('importFolder', () => { pickAndImport(true) }),
       onCommand('cabinet', () => navigate({ name: 'cabinet' })),
+      onCommand('discover', () => navigate({ name: 'discover' })),
+      onCommand('importUrl', () => setUrlImport(true)),
       onCommand('searchLibrary', () => {
         if (useStore.getState().view.name !== 'library') navigate({ name: 'library' })
         setTimeout(() => document.getElementById('library-search')?.focus(), 30)
       }),
       onCommand('escape', () => {
         const v = useStore.getState().view
-        if (v.name === 'settings' || v.name === 'details' || v.name === 'cabinet') { navigate(useStore.getState().previousView?.name === 'reader' ? useStore.getState().previousView! : { name: 'library' }); return true }
+        if (v.name === 'remote') { navigate({ name: 'discover' }); return true }
+        if (v.name === 'settings' || v.name === 'details' || v.name === 'cabinet' || v.name === 'discover') { navigate(useStore.getState().previousView?.name === 'reader' ? useStore.getState().previousView! : { name: 'library' }); return true }
         return false
       }),
     ]
@@ -94,6 +101,8 @@ export function App() {
       <div className="screen">
         <Suspense fallback={<div className="loading-screen" />}>
           {view.name === 'library' && <Library />}
+          {view.name === 'discover' && <Library discover />}
+          {view.name === 'remote' && <RemoteDetails key={view.providerId + view.remoteId} providerId={view.providerId} remoteId={view.remoteId} />}
           {view.name === 'details' && <BookDetails bookId={view.bookId} />}
           {view.name === 'settings' && <Settings section={view.section} />}
           {view.name === 'cabinet' && <ChamberCabinet />}
@@ -107,6 +116,10 @@ export function App() {
           <div className="bar"><i style={{ width: `${importing.total ? (importing.done / importing.total) * 100 : 0}%` }} /></div>
         </div>
       )}
+      <Suspense fallback={null}>
+        {urlImport && <UrlImportDialog onClose={() => setUrlImport(false)} />}
+        <EditionDialog />
+      </Suspense>
       <CommandPalette />
       <Toasts />
     </div>

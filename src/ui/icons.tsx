@@ -34,3 +34,6 @@ export const Mark = (p: SVGProps<SVGSVGElement>) => (
     <rect x="3.5" y="19" width="10.5" height="1.3" rx=".65" fill="currentColor" opacity=".5" />
   </svg>
 )
+export const IconDownload = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M12 4.5v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14" /></svg>
+export const IconChevron = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M7 10l5 5 5-5" /></svg>
+export const IconJournal = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M6.5 4.5h11v15h-11zM9.5 4.5v15M12 8.5h3.5M12 11.5h3.5" /></svg>

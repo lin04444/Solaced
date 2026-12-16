@@ -65,6 +65,34 @@ export interface Annotation {
   updatedAt: number
 }
 
+// ---------------- personal records ----------------
+
+export type RecordKind = 'session' | 'journal' | 'character' | 'event'
+
+/** A per-book personal record stored locally. `data` depends on `kind`. */
+export interface PersonalRecord<T = unknown> {
+  id: string
+  kind: RecordKind
+  bookId: string | null
+  createdAt: number
+  updatedAt: number
+  data: T
+}
+
+// ---------------- network ----------------
+
+export interface FetchedText { url: string; contentType: string; text: string }
+export interface UrlProbe {
+  url: string
+  contentType: string
+  size: number | null
+  fileName: string
+  format: BookFormat | null
+  kind: 'ebook' | 'opds' | 'html' | 'other'
+  resumable: boolean
+}
+export interface Downloaded { path: string; size: number; format: BookFormat; url: string }
+
 export interface ImportOptions {
   mode: 'managed' | 'referenced'
   libraryDir: string | null
@@ -87,6 +115,7 @@ export interface AppInfo {
   backupsDir: string
   logPath: string
   defaultLibraryDir: string
+  remoteCoversDir?: string
   schemaVersion: number
   platform: string
 }
@@ -99,6 +128,7 @@ export interface BackupSummary {
   books: number
   collections: number
   annotations: number
+  records?: number
   settingsKeys: string[]
   covers: number
 }
@@ -141,6 +171,10 @@ export interface ReadingConfig {
   cursorHideMs: number
   /** Open books directly in Pure Mode */
   pureByDefault: boolean
+  /** Per-book only: the chamber used for this book in The Grand Library. */
+  chamberId?: string | null
+  /** Per-book only: how this book opens. Overrides pureByDefault. */
+  openIn?: Experience | null
   pureHideCursor: boolean
 }
 
@@ -194,6 +228,34 @@ export interface AppSettings {
   pdfFit: 'width' | 'page'
   pdfDarken: boolean
   grand: GrandSettings
+  sources: SourceSettings
+  personal: PersonalSettings
+}
+
+export interface SourceSettings {
+  /** Provider ids the reader switched off */
+  disabled: string[]
+  /** OPDS catalogues the reader added */
+  catalogs: { id: string; name: string; url: string }[]
+  /** Add finished downloads to the library automatically */
+  autoImport: boolean
+  /** Where downloads go: the library folder when null */
+  downloadDir: string | null
+  /** Look for newer editions of downloaded books when Discover opens */
+  updateChecks: boolean
+  diagnostics: boolean
+  maxDownloadMb: number
+  /** Provider last used in Discover */
+  provider: string
+}
+
+export interface PersonalSettings {
+  /** Record reading sessions locally (time, pace, forecasts) */
+  stats: boolean
+  milestones: boolean
+  /** Offer the character journal and story timeline for every book */
+  characters: boolean
+  timeline: boolean
 }
 
 export interface GrandSettings {

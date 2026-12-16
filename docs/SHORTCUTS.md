@@ -20,6 +20,7 @@ reserved ones such as Ctrl+C, Ctrl+V, Alt+F4, Tab, Enter and single letters.
 | Search in book | Ctrl + F |
 | Toggle bookmark | Ctrl + B |
 | Bookmarks, highlights and notes | Ctrl + Shift + B |
+| Journal for this book | Ctrl + J |
 | Appearance panel | Ctrl + Shift + A |
 | Larger / smaller text (PDF: zoom) | Ctrl + Plus / Ctrl + Minus |
 | Reset text size | Ctrl + 0 |
@@ -44,6 +45,8 @@ reserved ones such as Ctrl+C, Ctrl+V, Alt+F4, Tab, Enter and single letters.
 | Command palette | Ctrl + Shift + P |
 | Settings | Ctrl + , |
 | Import books | Ctrl + O |
+| Discover books | Ctrl + Shift + O |
+| Import from a web address | (palette; no default key) |
 | Search the library | Ctrl + K |
 | Light ↔ dark interface (outside the reader) | Ctrl + Shift + D |
 | Close the open panel · leave Pure Mode · leave fullscreen | Esc |

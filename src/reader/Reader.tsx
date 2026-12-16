@@ -12,7 +12,8 @@ import type { EngineView, ReaderEngine, Relocation, SelectionInfo } from './engi
 import { createEngine } from './open'
 import { isBookmarkHere } from './locations'
 import { TopBar, BottomBar, InfoLine } from './panels/Bars'
-import { TocPanel } from './panels/Toc'
+import { TocPanel, Sheet } from './panels/Toc'
+import { Journal } from '../journal/Journal'
 import { SearchPanel } from './panels/Search'
 import { AppearancePanel } from './panels/Appearance'
 import { AnnotationsPanel } from './panels/Annotations'
@@ -23,8 +24,9 @@ import { GrandStage, grandInset, grandMarginY, grandTypography } from '../grand/
 import { OrchestraPanel } from '../grand/audio/OrchestraPanel'
 import { orchestra } from '../grand/audio/orchestra'
 import { atmosphereNow } from '../grand/atmosphere'
+import { bookIndex, checkMilestones, deleteSession, indexInBackground, saveSession, type Session } from '../stats/data'
 
-export type Overlay = null | 'toc' | 'search' | 'appearance' | 'annotations' | 'jump' | 'orchestra'
+export type Overlay = null | 'toc' | 'search' | 'appearance' | 'annotations' | 'jump' | 'orchestra' | 'journal'
 
 const EDGE = 56
 
@@ -66,9 +68,10 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
   const config: ReadingConfig = useMemo(() => book ? configForBook(book) : DEFAULT_CONFIG,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [book, useStore.getState().customProfiles, settings.defaultProfileId])
-  const chamber = useMemo(() => chamberById(settings.grand.activeChamberId),
+  // A book may keep its own chamber; otherwise the active one is used.
+  const chamber = useMemo(() => chamberById(config.chamberId ?? settings.grand.activeChamberId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [settings.grand.activeChamberId, chambersKv])
+    [config.chamberId, settings.grand.activeChamberId, chambersKv])
   const grand = experience === 'grand'
   const reduceMotion = document.documentElement.dataset.motion === 'reduced'
 
@@ -99,11 +102,35 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
 
   // ---------------- progress & reading time ----------------
   const flushProgress = useRef(debounce((_r: Relocation) => {}, 0))
+  const session = useRef<Session | null>(null)
+  const chapterSeen = useRef<{ href: string; fraction: number } | null>(null)
   useEffect(() => {
+    const track = (r: Relocation, delta: number) => {
+      if (!useStore.getState().settings.personal.stats) return
+      const b = useStore.getState().books.find(x => x.id === bookId)
+      if (!b) return
+      const now = Date.now()
+      const s = session.current ??= {
+        id: 'ses-' + uid(), kind: 'session', bookId, createdAt: now, updatedAt: now,
+        data: { startedAt: now, endedAt: now, seconds: 0, startProgress: b.progress, endProgress: b.progress, words: 0, chapters: 0 },
+      }
+      const prev = chapterSeen.current
+      // A chapter counts as finished when the reader moves on to a later one.
+      if (prev && r.chapterHref && prev.href && r.chapterHref !== prev.href && r.fraction > prev.fraction) s.data.chapters++
+      chapterSeen.current = { href: r.chapterHref, fraction: r.fraction }
+      s.data.seconds += delta
+      s.data.endedAt = now
+      s.data.endProgress = r.fraction
+      const idx = bookIndex(b)
+      s.data.words = idx ? Math.round(Math.max(0, r.fraction - s.data.startProgress) * idx.words) : 0
+      s.updatedAt = now
+      if (s.data.seconds >= 20) saveSession({ ...s, data: { ...s.data } }).catch(() => {})
+    }
     const save = (r: Relocation) => {
       const a = activity.current
       const delta = Math.round(a.pending)
       a.pending -= delta
+      track(r, delta)
       backend.saveProgress(bookId, { location: r.location, progress: r.fraction, chapter: r.chapter, secondsDelta: delta })
         .then(() => {
           const b = useStore.getState().books.find(b => b.id === bookId)
@@ -123,6 +150,10 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
       window.removeEventListener('beforeunload', onUnload)
       d.cancel()
       if (relRef.current) save(relRef.current)
+      const s = session.current
+      session.current = null
+      if (s && s.data.seconds < 20) deleteSession(s.id).catch(() => {})
+      else if (s) checkMilestones().catch(() => {})
     }
   }, [bookId])
 
@@ -199,6 +230,9 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
       engine.focus()
       const list = await backend.listAnnotations(bookId)
       setAnnotations(list)
+      // Exact word counts for reading statistics, built once per book in idle time.
+      if (useStore.getState().settings.personal.stats && engine.kind === 'reflow')
+        indexInBackground(book, (engine as unknown as { source: unknown }).source).catch(() => {})
       updateBook(bookId, { openedAt: Date.now() }).catch(() => {})
       saveKv('session', { bookId, experience })
     }).catch(e => {
@@ -363,6 +397,7 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
       onCommand('annotations', toggle('annotations')),
       onCommand('appearance', toggle('appearance')),
       onCommand('jump', toggle('jump')),
+      onCommand('journal', toggle('journal')),
       onCommand('orchestra', toggle('orchestra')),
       onCommand('bookmark', () => toggleBookmarkRef.current()),
       onCommand('fontUp', () => fontStepRef.current(1)),
@@ -477,11 +512,17 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
         onHover={h => { barsHover.current = h; if (!h) hideBarsSoon() }} />
       <BottomBar show={bars.bottom && status === 'ready'} rel={rel} engine={engineRef.current} book={book}
         onHover={h => { barsHover.current = h; if (!h) hideBarsSoon() }} />
-      {overlay === 'toc' && engineRef.current && <TocPanel engine={engineRef.current} rel={rel} onClose={() => setOverlay(null)} closeOnNavigate={settings.closeTocOnNavigate} />}
+      {overlay === 'toc' && engineRef.current && <TocPanel engine={engineRef.current} rel={rel} onClose={() => setOverlay(null)} closeOnNavigate={settings.closeTocOnNavigate} annotations={annotations} />}
       {overlay === 'search' && engineRef.current && <SearchPanel engine={engineRef.current} onClose={() => setOverlay(null)} />}
       {overlay === 'appearance' && <AppearancePanel book={book} config={config} scope={scope} setScope={setScope} onChange={changeConfig} onClose={() => setOverlay(null)} grand={grand} chamberName={chamber.name} />}
       {overlay === 'annotations' && engineRef.current && <AnnotationsPanel book={book} annotations={annotations} engine={engineRef.current} onClose={() => setOverlay(null)}
         onSave={saveAnnotation} onDelete={deleteAnnotation} closeOnNavigate={settings.closeTocOnNavigate} />}
+      {overlay === 'journal' && book && (
+        <Sheet title="Journal" onClose={() => setOverlay(null)} wide>
+          <Journal book={book} compact place={rel ? { chapter: rel.chapter, progress: rel.fraction, location: rel.location } : undefined}
+            onGo={loc => { engineRef.current?.goTo(loc); setOverlay(null) }} />
+        </Sheet>
+      )}
       {overlay === 'jump' && engineRef.current && <JumpDialog engine={engineRef.current} rel={rel} isPdf={isPdf} onClose={() => setOverlay(null)} />}
       {overlay === 'orchestra' && <OrchestraPanel chamber={grand ? chamber : null} onClose={() => setOverlay(null)} />}
       {selection && !note && (

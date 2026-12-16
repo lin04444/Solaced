@@ -137,6 +137,22 @@ export const DEFAULT_SETTINGS: AppSettings = {
       },
     },
   },
+  sources: {
+    disabled: [],
+    catalogs: [],
+    autoImport: true,
+    downloadDir: null,
+    updateChecks: true,
+    diagnostics: false,
+    maxDownloadMb: 1024,
+    provider: 'gutenberg',
+  },
+  personal: {
+    stats: true,
+    milestones: true,
+    characters: false,
+    timeline: false,
+  },
 }
 
 export const STATUS_LABELS = {

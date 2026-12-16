@@ -10,6 +10,10 @@ import { IconGrid, IconList, IconMenu, IconSearch, IconText, Mark } from '../ui/
 import { deviceNoun, isTouch } from '../lib/platform'
 import { backend } from '../lib/backend'
 import { chamberById } from '../grand/chambers'
+import { runCommand } from '../lib/commands'
+import { Discover } from '../discover/Discover'
+import { DownloadsButton } from '../discover/DownloadsButton'
+import { IconChevron } from '../ui/icons'
 
 type Filter = 'all' | 'reading' | 'unread' | 'finished' | 'onhold' | 'archived' | 'favorites' | 'recent' | 'missing' | `c:${string}`
 
@@ -40,14 +44,14 @@ function sortBooks(books: Book[], s: AppSettings['librarySort']) {
   return [...books].sort((a, b) => cmp[s.key](a, b) * dir)
 }
 
-export function Library() {
+export function Library({ discover = false }: { discover?: boolean }) {
   const books = useStore(s => s.books)
   const collections = useStore(s => s.collections)
   const settings = useStore(s => s.settings)
   const q = useStore(s => s.libraryQuery)
   const [filter, setFilterState] = useState<Filter>('all')
   const [navOpen, setNavOpen] = useState(false)
-  const setFilter = (f: Filter) => { setFilterState(f); setNavOpen(false) }
+  const setFilter = (f: Filter) => { setFilterState(f); setNavOpen(false); if (discover) navigate({ name: 'library' }) }
   const [removing, setRemoving] = useState<Book[] | null>(null)
   const [naming, setNaming] = useState<{ title: string; initial?: string; confirm: string; submit: (n: string) => void } | null>(null)
   const menu = useMenu()
@@ -121,8 +125,11 @@ export function Library() {
       <nav className={`lib-nav ${navOpen ? 'open' : ''}`} aria-label="Library">
         <div className="wordmark"><Mark />Solaced</div>
         <div className="group">
+          <button className="nav-item" aria-current={discover} onClick={() => { setNavOpen(false); navigate({ name: 'discover' }) }}><span>Discover</span></button>
+        </div>
+        <div className="group">
           {([['all', 'All books'], ['reading', 'Reading'], ['unread', 'Unread'], ['finished', 'Finished'], ['onhold', 'On hold'], ['archived', 'Archived'], ['favorites', 'Favorites'], ['recent', 'Recently opened']] as [Filter, string][]).map(([f, l]) => (
-            <button key={f} className="nav-item" aria-current={filter === f} onClick={() => setFilter(f)}>
+            <button key={f} className="nav-item" aria-current={!discover && filter === f} onClick={() => setFilter(f)}>
               <span>{l}</span><span className="count">{f === 'recent' ? '' : counts[f] || ''}</span>
             </button>
           ))}
@@ -146,6 +153,7 @@ export function Library() {
       </nav>
 
       <main className="lib-main">
+        {discover ? <Discover /> : <>
         <header className="lib-head">
           <button className="icon-btn lib-menu-btn" aria-label="Show library sections" aria-expanded={navOpen} onClick={() => setNavOpen(true)}><IconMenu /></button>
           <h1>{title}<span className="count">{visible.length}</span></h1>
@@ -167,7 +175,15 @@ export function Library() {
                 <button key={v} aria-pressed={settings.libraryView === v} title={`${label} view`} aria-label={`${label} view`} onClick={() => updateSettings({ libraryView: v })}>{icon}</button>
               ))}
             </div>
-            <button className="btn primary" onClick={() => pickAndImport(false)} title="Import books (Ctrl+O)">Import</button>
+            <DownloadsButton />
+            <div className="split-btn">
+              <button className="btn primary" onClick={() => pickAndImport(false)} title="Import books (Ctrl+O)">Import</button>
+              <button className="btn primary" aria-label="More ways to import" onClick={e => menu.open(e.currentTarget.getBoundingClientRect(), [
+                { label: 'Import books…', hint: 'Ctrl+O', onSelect: () => pickAndImport(false) },
+                ...(isTouch ? [] : [{ label: 'Import a folder…', onSelect: () => pickAndImport(true) }]),
+                { label: 'Import from a web address…', onSelect: () => runCommand('importUrl') },
+              ])}><IconChevron width={14} height={14} /></button>
+            </div>
           </div>
         </header>
 
@@ -198,6 +214,7 @@ export function Library() {
             </>
           )}
         </div>
+        </>}
       </main>
       {menu.node}
       {removing && <RemoveDialog books={removing} onClose={() => setRemoving(null)} />}
@@ -324,6 +341,7 @@ function EmptyLibrary() {
       <div className="actions">
         <button className="btn primary" onClick={() => pickAndImport(false)}>Import books</button>
         {!isTouch && <button className="btn" onClick={() => pickAndImport(true)}>Import a folder</button>}
+        <button className="btn" onClick={() => navigate({ name: 'discover' })}>Discover free books</button>
       </div>
       {isTouch
         ? <p className="hint">Choose books from the Files app, iCloud Drive or any folder on this device. Touch and hold a book for more options.</p>

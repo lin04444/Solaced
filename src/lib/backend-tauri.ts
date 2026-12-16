@@ -95,6 +95,24 @@ export async function createTauriBackend(): Promise<Backend> {
       }).then(u => { if (cancelled) u(); else un = u })
       return () => { cancelled = true; un?.() }
     },
+    listRecords: (kind, bookId) => call('list_records', { kind: kind ?? null, bookId: bookId ?? null }),
+    saveRecord: record => call('save_record', { record }),
+    deleteRecord: id => call('delete_record', { id }),
+    netFetchText: url => call('net_fetch_text', { url }),
+    netProbe: url => call('net_probe', { url }),
+    remoteImage: async url => convertFileSrc(await call<string>('net_cache_image', { url })),
+    downloadStart: (id, url, name, maxBytes) => call('download_start', { id, url, name, maxBytes: maxBytes ?? null }),
+    downloadCancel: id => call('download_cancel', { id }),
+    downloadDiscard: id => call('download_discard', { id }),
+    downloadKeep: (id, dir) => call('download_keep', { id, dir }),
+    onDownloadProgress: cb => {
+      let un: (() => void) | null = null
+      let cancelled = false
+      listen<{ id: string; received: number; total: number | null }>('download-progress', e => cb(e.payload))
+        .then(u => { if (cancelled) u(); else un = u })
+      return () => { cancelled = true; un?.() }
+    },
+    replaceEdition: (oldId, newId, takeNewCover) => call('replace_edition', { oldId, newId, takeNewCover }),
     onImportProgress: cb => {
       let un: (() => void) | null = null
       let cancelled = false

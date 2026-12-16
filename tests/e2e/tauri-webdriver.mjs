@@ -105,6 +105,27 @@ try {
   const rm = await invoke('remove_books', { ids: [html.id], deleteFiles: false })
   const gone = !((await invoke('list_books', {})).ok ?? []).some(b => b.id === html.id)
   check('remove from library keeps the file on disk', !rm.err && gone && fs.existsSync(html.filePath), JSON.stringify(rm.err ?? html.filePath))
+
+  // Personal records (sessions, journal) live in SQLite and follow their book.
+  const rec = { id: 'journal-wd', kind: 'journal', bookId: epub.id, createdAt: 1, updatedAt: 1, data: { text: 'A note', tags: ['x'] } }
+  const saved = await invoke('save_record', { record: rec })
+  const listed = (await invoke('list_records', { kind: 'journal', bookId: epub.id })).ok ?? []
+  check('journal record saved in SQLite', !saved.err && listed.length === 1 && listed[0].data.text === 'A note', JSON.stringify(saved.err ?? listed))
+  const badKind = await invoke('save_record', { record: { ...rec, id: 'bad', kind: 'nonsense' } })
+  check('unknown record kinds are refused', !!badKind.err)
+
+  // Network (only when SOLACED_NET_TESTS=1; needs www.gutenberg.org).
+  if (process.env.SOLACED_NET_TESTS === '1') {
+    const feed = await invoke('net_fetch_text', { url: 'https://www.gutenberg.org/ebooks/search.opds/?query=austen' })
+    check('fetch Gutenberg OPDS feed', /<feed/.test(feed.ok?.text ?? ''), JSON.stringify(feed.err ?? feed.ok?.contentType))
+    const probe = await invoke('net_probe', { url: 'https://www.gutenberg.org/ebooks/1342.epub3.images' })
+    check('probe follows redirects and sniffs EPUB', probe.ok?.kind === 'ebook' && probe.ok?.format === 'epub', JSON.stringify(probe.err ?? probe.ok))
+    const dl = await invoke('download_start', { id: 'wd-test', url: 'https://www.gutenberg.org/ebooks/1342.epub3.images', name: 'Pride and Prejudice', maxBytes: null })
+    check('download, validate and name an EPUB', dl.ok?.format === 'epub' && /Pride and Prejudice\.epub$/.test(dl.ok?.path ?? ''), JSON.stringify(dl.err ?? dl.ok))
+    const page = await invoke('download_start', { id: 'wd-page', url: 'https://www.gutenberg.org/ebooks/1342', name: 'page', maxBytes: null })
+    check('a web page is refused as a book', !!page.err, JSON.stringify(page.err ?? page.ok))
+    await invoke('download_discard', { id: 'wd-test' })
+  }
 } catch (e) {
   check('unexpected error', false, String(e))
 } finally {

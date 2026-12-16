@@ -1,6 +1,6 @@
 [package]
 name = "solaced"
-version = "1.0.1"
+version = "2.0.0"
 description = "Solaced — a quiet place for reading."
 authors = ["Solaced"]
 license = "MIT"
@@ -32,6 +32,8 @@ fontdb = "0.23"
 trash = "5"
 base64 = "0.22"
 walkdir = "2"
+ureq = { version = "2.12", default-features = false, features = ["tls", "native-certs", "gzip"] }
+url = "2"
 time = { version = "0.3", features = ["formatting", "macros"] }
 
 [dev-dependencies]

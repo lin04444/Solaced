@@ -10,6 +10,8 @@ import { IconBack } from '../ui/icons'
 import { isIOS, isStandalone, isTouch, isWebApp } from '../lib/platform'
 import { ReadingSettings } from './ReadingSettings'
 import { ShortcutSettings } from './Shortcuts'
+import { SourceSettingsSection } from './Sources'
+import { ReadingHistory } from './History'
 import { allChambers } from '../grand/chambers'
 import { PERIOD_LABELS, type Period } from '../grand/atmosphere'
 import { AMBIENTS } from '../grand/audio/ambient'
@@ -20,6 +22,8 @@ const SECTIONS = [
   { id: 'reading', label: 'Reading' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'library', label: 'Library' },
+  { id: 'sources', label: 'Content sources' },
+  { id: 'history', label: 'Reading history' },
   { id: 'grand', label: 'The Grand Library' },
   { id: 'privacy', label: 'Privacy & Data' },
   { id: 'about', label: 'About' },
@@ -33,10 +37,12 @@ const LEDES: Record<string, string> = {
   reading: 'Profiles, themes and what the reader shows while you read.',
   shortcuts: 'Every action can be reached from the keyboard. Click “Add” and press a new combination.',
   library: isWebApp ? 'How your books are imported and kept on this device.' : 'Where your books live and how they are imported.',
+  sources: 'Where Discover finds books, and how downloads are handled.',
+  history: 'A private record of your reading. It never leaves this device.',
   grand: 'An optional, immersive way of reading. Chambers are arranged in the Chamber Cabinet.',
   privacy: isWebApp
     ? 'Your books, notes and settings stay on this device. They are never uploaded; the app itself is only loaded from the web and then works offline.'
-    : 'Everything stays on this computer. Solaced makes no network connections.',
+    : 'Everything stays on this computer. Solaced connects to the internet only when you use Discover or import from a web address, and only to the sources you allow.',
   about: '',
 }
 
@@ -64,6 +70,8 @@ export function Settings({ section = 'general' }: { section?: string }) {
           {current === 'reading' && <ReadingSettings />}
           {current === 'shortcuts' && <ShortcutSettings />}
           {current === 'library' && <LibrarySettings />}
+          {current === 'sources' && <SourceSettingsSection />}
+          {current === 'history' && <ReadingHistory />}
           {current === 'grand' && <GrandSettingsSection />}
           {current === 'privacy' && <Privacy />}
           {current === 'about' && <About />}

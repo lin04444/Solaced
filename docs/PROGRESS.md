@@ -1,6 +1,6 @@
 # Solaced — development progress
 
-Status as of 2026-12-15. Version 1.0.0.
+Status as of 2026-12-16. Version 2.0.0.
 
 ## Implemented
 
@@ -96,6 +96,80 @@ sheet; restoring keeps a copy of the previous state that can be undone.
 Windows-only features are hidden there (keyboard shortcuts, library folder,
 data paths). Published by the **Web app** workflow through GitHub Pages.
 
+## Version 2.0 — Discover and long-form reading
+
+**Discover.** A native page in the library (no embedded browser): a featured
+title, recently added and popular shelves, recently viewed books, recent
+searches, and search with a 450 ms debounce, stale-result protection, paging
+on scroll and clear loading, empty, offline and error states. Only real data
+from the sources is shown. A book's page offers just the relevant actions —
+*Add to library* (or *Download EPUB* when automatic import is off), *Continue
+reading* and *Show in library* when it is already owned, *Update book* when a
+source lists a newer edition — with the file choice, subjects and attribution
+in a quiet secondary section.
+
+**Providers.** A `ContentProvider` interface with metadata normalisation;
+Project Gutenberg through its official OPDS feeds; any OPDS 1.x catalogue the
+reader adds; direct addresses. 9Kafe was investigated and is shown as
+unavailable with the reason (no API, feed or permissive terms; see
+[PROVIDERS.md](PROVIDERS.md)).
+
+**Downloads.** Rust download engine (`src-tauri/src/net.rs`): two at a time,
+progress, speed and time left, cancel, retry, resume of interrupted downloads,
+temporary files, content sniffing, archive and DRM checks, size limits,
+automatic import into the library (or *Add to library* afterwards), duplicate
+detection, and a short history in a popover next to *Import*.
+
+**Import from a web address.** A small dialog behind *Import*: checks the
+address, reads the first bytes to recognise an ebook, an OPDS catalogue (offered
+as a source) or a web page (explained and refused), then downloads, checks and
+imports, and offers to open the book.
+
+**Long books and webnovels.** Past 40 entries the contents panel shows
+"Chapter 1,843 of 2,107 · 87.4%", searches chapter titles and numbers, jumps to
+a chapter number or a percentage, groups volumes (finished volumes start
+collapsed), dims chapters already read, filters to bookmarked chapters, and
+renders only the visible rows past 300 entries (2,107 chapters open in under
+50 ms). The bottom bar shows the chapter number. Word counts are indexed in the
+background during idle time.
+
+**Editions.** A newer edition is recognised by its source, EPUB identifier, or
+normalised title and author (volume and chapter ranges ignored). A comparison
+dialog shows the chapter counts and any chapter titles that disappeared. On
+*Update book* the old file and a JSON copy of all reader data are archived,
+the book keeps its identity (collections, settings, statistics, journal), and
+every highlight, note, bookmark and the reading position are moved by CFI and
+verified against the text, then found by text search, then placed at their
+chapter's start; anything that cannot be placed is kept unchanged and
+reported. Nothing is discarded silently.
+
+**Reading intelligence.** Active reading sessions (idle time excluded) with
+words and chapters read, stored locally. Per book: time, sessions, words,
+chapters, start and finish dates, recent days, and an estimate of time and days
+left that is labelled as an estimate and based only on the reader's own pace.
+Milestones are a single quiet note and can be switched off, as can recording.
+No streaks, scores or dashboards.
+
+**Journal.** Notes with chapter, location, date and #tags, searchable and
+editable, also from the reader (`Ctrl+J`) with the current chapter filled in.
+Optional character journal (names, other names, description, affiliations,
+connections between characters, first appearance, notes, a small local image)
+and story timeline (title, description, chapter, characters, category, in-world
+date; story order or book order). They appear only when switched on or when
+they already hold entries.
+
+**Per-book atmosphere.** Besides the existing per-book theme and typography,
+a book can keep its own Grand Library chamber and the mode it opens in.
+
+**Book workspace.** *Overview · Progress · Journal* on every book's page,
+including *Import a newer edition…*.
+
+**Fix: annotations kept on book updates.** Versions 1.0.x stored book changes
+with `INSERT OR REPLACE`, which in SQLite deletes and re-inserts the row and so
+removed the book's annotations and collection memberships through the foreign
+keys whenever its status, favourite, details or per-book settings changed. Book
+updates are now true updates, with a regression test.
+
 ## Remaining / not done
 
 - **Gallery of Fine Arts**: no paintings are bundled. Every licence-clean
@@ -133,6 +207,16 @@ data paths). Published by the **Web app** workflow through GitHub Pages.
 
 ## Known limitations
 
+- Discover needs the desktop app for sources that do not allow browser access
+  (CORS), including Project Gutenberg; the web app explains this.
+- A search that is replaced by a newer one is ignored rather than aborted on
+  the network in the desktop app.
+- Long EPUBs are read into memory as a whole file; rendering, indexing and the
+  contents panel stay per chapter.
+- Project Gutenberg publishes no update dates, so Gutenberg books are not
+  checked for newer editions; OPDS catalogues with `updated` dates are.
+- Edition updates are offered for EPUB only.
+
 - Windows SmartScreen warns on first launch because the installer is unsigned.
 - OS-level notifications (from other apps) cannot be suppressed; Pure Mode
   hides only Solaced's own.
@@ -145,16 +229,18 @@ data paths). Published by the **Web app** workflow through GitHub Pages.
 
 ## Testing
 
-All results below are from 2026-12-15.
+All results below are from 2026-12-16 (version 2.0.0).
 
 | Suite | What it covers | Result |
 | --- | --- | --- |
-| `cargo test` (14 tests) | migrations, books/progress/collections/annotations/settings storage, managed import with duplicate and missing-file detection, fingerprints, EPUB metadata and cover, archive path traversal and DRM refusal, corrupt EPUB, legacy text encodings, TXT titles, backup merge/replace and invalid-backup rejection | **14 passed** |
-| `npm test` (vitest, 15 tests) | shortcut conflicts and reserved keys, plain-text paragraph detection, title/author heuristics, sanitiser (scripts, handlers, remote resources and CSS URLs removed), time-of-day periods, roman folios, chamber import validation and readability, built-in theme AA contrast, debounce | **15 passed** |
-| `npm run typecheck`, `vite build` | whole interface | **pass** |
-| `npm run e2e` (Playwright, Chromium, browser backend) | import of all six fixture formats, duplicate skip, EPUB scripts blocked, TOC, search (47 results), bookmark, Pure Mode enter/exit, Grand Library, PDF render, no page errors | **11/11 passed** |
-| `tests/e2e/tauri-webdriver.mjs` (real Tauri app, Linux WebKitGTK, tauri-driver, Xvfb) | app starts; Rust import of six files; EPUB, TXT and PDF metadata and covers; EPUB opens; book scripts blocked; progress saved to SQLite as CFI; PDF renders; annotations; backup create + inspect; system fonts; remove from library keeps the file on disk | **16/16 passed** |
-| `tests/e2e/mobile.cjs` (web build, emulated iPhone 13, Chromium) | touch interface, service worker, import via file picker, library drawer, long-press menu, tap zones (forward, back, controls), full-screen panels, Grand Library, PDF, no horizontal overflow, no page errors; offline start checked separately | **13/13 passed** |
+| `cargo test` (21 tests) | migrations, books/progress/collections/annotations/settings storage, managed import with duplicate and missing-file detection, fingerprints, EPUB metadata and cover, archive path traversal and DRM refusal, corrupt EPUB, legacy text encodings, TXT titles, backup merge/replace and invalid-backup rejection, personal records and cascade, URL and redirect checks, sniffing by bytes, file-name sanitising (incl. reserved Windows names), downloaded-archive validation (zip bombs, traversal), edition replacement keeping identity and archiving, annotations surviving book updates | **21 passed** |
+| `npm test` (vitest, 47 tests) | the 15 earlier tests plus: OPDS parsing against real Gutenberg feeds, unsafe link schemes, buy/borrow/sample links skipped, OpenSearch, Gutenberg provider (search, details, foreign feeds refused), 9Kafe blocked, sniffing and file names, long contents (numbering, current chapter, jump parsing, title search, collapsed volumes, position line), edition matching (source, identifier, title), CFI rebasing, section mapping, text relocation, session totals, pace thresholds, forecasts, milestones, word counting (incl. CJK), journal tags, search and timeline order | **47 passed** |
+| `npm run typecheck`, `vite build` (desktop and web) | whole interface | **pass** |
+| `npm run e2e` (Playwright, Chromium, browser backend) | import of all six fixture formats, duplicate skip, EPUB scripts blocked, TOC, search, bookmark, Pure Mode enter/exit, Grand Library, continuous scrolling, PDF render, no page errors | **12/12 passed** |
+| `tests/e2e/discover.cjs` (Playwright, local OPDS server) | add an OPDS catalogue, 9Kafe shown as unavailable, catalogue shelf, search, empty state, book page, download into the library (one copy), URL import refuses a web page, newer edition recognised and compared (6 → 7 chapters), edition update keeps one book, Progress tab, journal note with tag, new chapter in contents, journal in the reader (`Ctrl+J`), no page errors | **15/15 passed** |
+| Long contents (generated 2,107-chapter EPUB in 22 volumes) | contents open in 36 ms with 28 rows rendered, jump to chapter 1843, "Chapter 1,843 of 2,107 · 87.4%", title search, bottom bar chapter number | **pass** (manual script) |
+| `tests/e2e/tauri-webdriver.mjs` (real Tauri app, Linux WebKitGTK, tauri-driver, Xvfb) | the 16 earlier checks plus journal records in SQLite, unknown record kinds refused, and with `SOLACED_NET_TESTS=1`: Gutenberg OPDS feed fetched by Rust, probe through a redirect recognising an EPUB, a 24 MB EPUB downloaded, validated and named, a web page refused as a book | **22/22 passed** |
+| `tests/e2e/mobile.cjs` (web build, emulated iPhone 13, Chromium) | touch interface, service worker, import via file picker, library drawer, long-press menu, tap zones (forward, back, controls), full-screen panels, Grand Library, PDF, no horizontal overflow, no page errors | **13/13 passed** |
 | GitHub Actions **Build** | Linux tests + Windows `tauri build` | **success**; NSIS + MSI installers and portable exe uploaded as artifacts |
 
 Test books are synthetic and generated by `tests/fixtures/make_fixtures.py`

@@ -5,7 +5,8 @@
 import { stemTitle } from '../reader/books/titles'
 import type { Backend } from './backend'
 import { BackendError } from './backend'
-import type { Annotation, Book, Collection, BookFormat, ImportReport } from './types'
+import type { Annotation, Book, Collection, BookFormat, ImportReport, PersonalRecord } from './types'
+import { fileNameFrom, looksLikeHtml, looksLikeOpds, sanitizeName, sniffFormat } from '../discover/sniff'
 import { uid } from './util'
 import { isIOS, isWebApp } from './platform'
 
@@ -40,6 +41,7 @@ interface State {
   collections: Collection[]
   annotations: Annotation[]
   kv: Record<string, unknown>
+  records?: PersonalRecord[]
 }
 
 const EXT: Record<string, BookFormat> = { epub: 'epub', pdf: 'pdf', txt: 'txt', md: 'md', markdown: 'md', html: 'html', htm: 'html' }
@@ -100,6 +102,46 @@ export async function createBrowserBackend(): Promise<Backend> {
     return Array.from(new Uint8Array(h).slice(0, 16), x => x.toString(16).padStart(2, '0')).join('')
   }
   const listeners: ((p: { done: number; total: number; current?: string }) => void)[] = []
+  state.records ??= []
+  const records = () => (state.records ??= [])
+  const dlListeners: ((p: { id: string; received: number; total: number | null }) => void)[] = []
+  const dlAbort = new Map<string, AbortController>()
+  const dlFiles = new Map<string, string>()
+  const netFetch = async (url: string, init?: RequestInit) => {
+    let u: URL
+    try { u = new URL(url) } catch { throw new BackendError('invalid', 'This is not a valid web address.') }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new BackendError('invalid', 'Only http and https addresses are supported.')
+    let r: Response
+    try { r = await fetch(u, { ...init, redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer' }) }
+    catch (e) {
+      if ((e as Error)?.name === 'AbortError') throw new BackendError('cancelled', 'The download was cancelled.')
+      if (!navigator.onLine) throw new BackendError('offline', 'You are offline. Discover needs an internet connection.')
+      throw new BackendError('cors', 'This source does not allow access from a web browser. It works in the Solaced desktop app.')
+    }
+    if (r.status === 401 || r.status === 403) throw new BackendError('permission', 'This source requires signing in or does not allow access to this item.')
+    if (r.status === 404 || r.status === 410) throw new BackendError('notFound', 'The source no longer has this item (not found).')
+    if (r.status === 429) throw new BackendError('rateLimited', 'The source asked Solaced to slow down. Try again in a little while.')
+    if (!r.ok && r.status !== 206) throw new BackendError('network', `The source answered with an unexpected status (HTTP ${r.status}).`)
+    return r
+  }
+  const readLimited = async (r: Response, limit: number, onChunk?: (n: number) => void) => {
+    const reader = r.body?.getReader()
+    if (!reader) return new Uint8Array(await r.arrayBuffer())
+    const chunks: Uint8Array[] = []
+    let n = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      n += value.length
+      if (n > limit) { reader.cancel().catch(() => {}); throw new BackendError('tooLarge', 'The response is larger than the download limit.') }
+      chunks.push(value)
+      onChunk?.(n)
+    }
+    const out = new Uint8Array(n)
+    let o = 0
+    for (const c of chunks) { out.set(c, o); o += c.length }
+    return out
+  }
 
   const b: Backend = {
     kind: 'browser',
@@ -128,6 +170,7 @@ export async function createBrowserBackend(): Promise<Backend> {
     removeBooks: async ids => {
       state.books = state.books.filter(b => !ids.includes(b.id))
       state.annotations = state.annotations.filter(a => !ids.includes(a.bookId))
+      state.records = records().filter(r => !r.bookId || !ids.includes(r.bookId))
       state.collections.forEach(c => c.bookIds = c.bookIds.filter(id => !ids.includes(id)))
       for (const id of ids) {
         await tx('files', 'readwrite', s => s.delete(id))
@@ -277,7 +320,7 @@ export async function createBrowserBackend(): Promise<Backend> {
       const data = JSON.parse(await f.text())
       if (data.format !== 'solaced-backup') throw new BackendError('invalid', 'This file is not a Solaced backup.')
       if (!Array.isArray(data.books) || !Array.isArray(data.annotations) || !Array.isArray(data.collections) || typeof data.kv !== 'object') throw new BackendError('invalid', 'This backup is incomplete or damaged.')
-      return { path, createdAt: data.createdAt, appVersion: data.appVersion, version: data.version, books: data.books.length, collections: data.collections.length, annotations: data.annotations.length, settingsKeys: Object.keys(data.kv), covers: Object.keys(data.covers ?? {}).length }
+      return { path, createdAt: data.createdAt, appVersion: data.appVersion, version: data.version, books: data.books.length, collections: data.collections.length, annotations: data.annotations.length, records: Array.isArray(data.records) ? data.records.length : 0, settingsKeys: Object.keys(data.kv), covers: Object.keys(data.covers ?? {}).length }
     },
     restoreBackup: async (path, mode) => {
       const f = pending.get(path)
@@ -297,7 +340,7 @@ export async function createBrowserBackend(): Promise<Backend> {
       }
       if (mode === 'replace') {
         await restoreFiles(new Set(data.books.map((x: Book) => x.id)))
-        state = { books: data.books, collections: data.collections, annotations: data.annotations, kv: data.kv }
+        state = { books: data.books, collections: data.collections, annotations: data.annotations, kv: data.kv, records: Array.isArray(data.records) ? data.records : [] }
       }
       else {
         const added = (data.books as Book[]).filter(bk => !state.books.some(x => x.id === bk.id))
@@ -305,6 +348,7 @@ export async function createBrowserBackend(): Promise<Backend> {
         state.books.push(...added)
         for (const a of data.annotations) if (!state.annotations.some(x => x.id === a.id)) state.annotations.push(a)
         for (const c of data.collections) if (!state.collections.some(x => x.id === c.id)) state.collections.push(c)
+        for (const r of (Array.isArray(data.records) ? data.records : []) as PersonalRecord[]) if (!records().some(x => x.id === r.id)) records().push(r)
         for (const [k, v] of Object.entries(data.kv)) if (!(k in state.kv)) state.kv[k] = v
       }
       const keys = await fileKeys()
@@ -368,6 +412,101 @@ export async function createBrowserBackend(): Promise<Backend> {
       }
     },
     onImportProgress: cb => { listeners.push(cb); return () => listeners.splice(listeners.indexOf(cb), 1) },
+    listRecords: async (kind, bookId) => structuredClone(records().filter(r => (!kind || r.kind === kind) && (!bookId || r.bookId === bookId))),
+    saveRecord: async r => {
+      if (JSON.stringify(r.data).length > 256 * 1024) throw new BackendError('invalid', 'This entry is too long.')
+      state.records = records().filter(x => x.id !== r.id).concat(structuredClone(r))
+      await persist()
+    },
+    deleteRecord: async id => { state.records = records().filter(r => r.id !== id); await persist() },
+    netFetchText: async url => {
+      const r = await netFetch(url)
+      const bytes = await readLimited(r, 8 * 1024 * 1024)
+      const charset = /charset=([^;]+)/i.exec(r.headers.get('content-type') ?? '')?.[1]
+      let text: string
+      try { text = new TextDecoder(charset || 'utf-8').decode(bytes) } catch { text = new TextDecoder().decode(bytes) }
+      return { url: r.url || url, contentType: r.headers.get('content-type') ?? '', text }
+    },
+    netProbe: async url => {
+      const ctl = new AbortController()
+      const r = await netFetch(url, { headers: { Range: 'bytes=0-4095' }, signal: ctl.signal })
+      const ct = (r.headers.get('content-type') ?? '').toLowerCase()
+      const total = /\/(\d+)\s*$/.exec(r.headers.get('content-range') ?? '')?.[1]
+      const size = total ? Number(total) : r.status === 200 && r.headers.get('content-length') ? Number(r.headers.get('content-length')) : null
+      const reader = r.body?.getReader()
+      let head = new Uint8Array(0)
+      if (reader) { const { value } = await reader.read(); head = value?.subarray(0, 4096) ?? head; reader.cancel().catch(() => {}) }
+      const name = fileNameFrom(r.headers.get('content-disposition'), r.url || url)
+      const format = sniffFormat(head, ct, name)
+      const kind = format ? 'ebook' : looksLikeOpds(head, ct) ? 'opds' : ct.includes('html') || looksLikeHtml(head) ? 'html' : 'other'
+      return { url: r.url || url, contentType: ct, size, fileName: name, format, kind, resumable: r.status === 206 }
+    },
+    remoteImage: async url => url,
+    downloadStart: async (id, url, name, maxBytes = 1024 * 1024 * 1024) => {
+      const ctl = new AbortController()
+      dlAbort.set(id, ctl)
+      try {
+        const r = await netFetch(url, { signal: ctl.signal })
+        const len = Number(r.headers.get('content-length')) || null
+        if (len && len > maxBytes) throw new BackendError('tooLarge', 'The file is larger than the download limit.')
+        let last = 0
+        const bytes = await readLimited(r, maxBytes, n => {
+          if (Date.now() - last > 150) { last = Date.now(); dlListeners.forEach(l => l({ id, received: n, total: len })) }
+        }).catch(e => {
+          if ((e as Error)?.name === 'AbortError') throw new BackendError('cancelled', 'The download was cancelled.')
+          if (e instanceof BackendError) throw e
+          throw new BackendError('interrupted', 'The connection was interrupted. You can retry.')
+        })
+        dlListeners.forEach(l => l({ id, received: bytes.length, total: len }))
+        const ct = (r.headers.get('content-type') ?? '').toLowerCase()
+        const fname = fileNameFrom(r.headers.get('content-disposition'), r.url || url)
+        const format = sniffFormat(bytes.subarray(0, 4096), ct, fname)
+        if (!format) throw new BackendError('notEbook', looksLikeHtml(bytes.subarray(0, 4096)) ? 'The address returned a web page instead of an ebook file.' : 'The downloaded file is not a supported ebook.')
+        const key = `browser-file:${id}/${sanitizeName(name || fname.replace(/\.[a-z0-9]+$/i, ''))}.${format}`
+        pending.set(key, new File([bytes as BlobPart], key.split('/').pop()!))
+        dlFiles.set(id, key)
+        return { path: key, size: bytes.length, format, url: r.url || url }
+      } finally { dlAbort.delete(id) }
+    },
+    downloadCancel: async id => { dlAbort.get(id)?.abort() },
+    downloadDiscard: async id => { const k = dlFiles.get(id); if (k) pending.delete(k); dlFiles.delete(id) },
+    downloadKeep: async id => {
+      const k = dlFiles.get(id)
+      const f = k ? pending.get(k) : undefined
+      if (!f) throw new BackendError('notFound', 'The downloaded file is no longer available.')
+      await saveBlob(f.name, f)
+      return f.name
+    },
+    onDownloadProgress: cb => { dlListeners.push(cb); return () => { dlListeners.splice(dlListeners.indexOf(cb), 1) } },
+    replaceEdition: async (oldId, newId, takeNewCover) => {
+      if (oldId === newId) throw new BackendError('invalid', 'A book cannot replace itself.')
+      const old = find(oldId)
+      const nw = find(newId)
+      const newFile = await tx<Blob | undefined>('files', 'readonly', s => s.get(newId))
+      if (!newFile) throw new BackendError('missing', "The new edition's file could not be found.")
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
+      const archiveKey = `edition:${oldId}:${stamp}`
+      const oldFile = await tx<Blob | undefined>('files', 'readonly', s => s.get(oldId))
+      if (oldFile) await tx('files', 'readwrite', s => s.put(oldFile, archiveKey))
+      await tx('state', 'readwrite', s => s.put({ book: structuredClone(old), annotations: state.annotations.filter(a => a.bookId === oldId), records: records().filter(r => r.bookId === oldId) }, archiveKey))
+      await tx('files', 'readwrite', s => s.put(newFile, oldId))
+      Object.assign(old, { fingerprint: nw.fingerprint, fileSize: nw.fileSize, format: nw.format, missing: false, filePath: nw.filePath })
+      if (nw.identifier) old.identifier = nw.identifier
+      if (!old.metadataEdited) for (const k of ['description', 'published', 'publisher', 'language'] as const) if (nw[k]) old[k] = nw[k]
+      if (takeNewCover && nw.hasCover) {
+        const c = await tx<Blob | undefined>('files', 'readonly', s => s.get('cover:' + newId))
+        if (c) { await tx('files', 'readwrite', s => s.put(c, 'cover:' + oldId)); covers.set(oldId, URL.createObjectURL(c)); old.hasCover = true; old.coverVersion++ }
+      }
+      state.annotations.forEach(a => { if (a.bookId === newId) a.bookId = oldId })
+      records().forEach(r => { if (r.bookId === newId) r.bookId = oldId })
+      state.collections.forEach(c => { if (c.bookIds.includes(newId)) c.bookIds = [...new Set(c.bookIds.map(x => x === newId ? oldId : x))] })
+      state.books = state.books.filter(b => b.id !== newId)
+      await tx('files', 'readwrite', s => s.delete(newId))
+      await tx('files', 'readwrite', s => s.delete('cover:' + newId))
+      covers.delete(newId)
+      await persist()
+      return { book: structuredClone(old), archiveDir: 'Browser storage on this device' }
+    },
   }
   return b
 }

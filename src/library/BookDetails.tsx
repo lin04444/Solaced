@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react'
 import type { Annotation, Book, BookPatch, ReadingStatus } from '../lib/types'
 import { backend } from '../lib/backend'
 import { FORMAT_LABELS, STATUS_LABELS } from '../lib/defaults'
-import { allProfiles, navigate, replaceBook, reportError, toast, updateBook, useStore } from '../lib/store'
+import { allProfiles, importNewEdition, navigate, replaceBook, reportError, toast, updateBook, useStore } from '../lib/store'
 import { formatBytes, formatDate, formatDuration } from '../lib/util'
 import { IconBack, IconHeart } from '../ui/icons'
 import { Cover } from './Cover'
 import { RemoveDialog, createCollection, openBook, saveCollection, NameDialog } from './actions'
 import { exportAnnotations } from '../reader/panels/Annotations'
+import { ProgressTab } from './ProgressTab'
+import { Journal } from '../journal/Journal'
+
+type Tab = 'overview' | 'progress' | 'journal'
 
 const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif']
 
@@ -19,6 +23,7 @@ export function BookDetails({ bookId }: { bookId: string }) {
   const [removing, setRemoving] = useState(false)
   const [newCollection, setNewCollection] = useState(false)
   const [annotations, setAnnotations] = useState<Annotation[]>([])
+  const [tab, setTab] = useState<Tab>('overview')
 
   useEffect(() => { backend.listAnnotations(bookId).then(setAnnotations).catch(() => setAnnotations([])) }, [bookId])
 
@@ -108,11 +113,19 @@ export function BookDetails({ bookId }: { bookId: string }) {
             </>
           )}
 
+          <nav className="workspace-tabs" role="tablist" aria-label="Book">
+            {([['overview', 'Overview'], ['progress', 'Progress'], ['journal', 'Journal']] as [Tab, string][]).map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+            ))}
+          </nav>
+
+          {tab === 'progress' && <ProgressTab book={book} />}
+          {tab === 'journal' && <div className="block"><Journal book={book} /></div>}
+          {tab === 'overview' && <>
           <div className="block">
             <h3 className="section-title">Reading</h3>
             <dl className="facts">
-              <dt>Progress</dt><dd>{pct}%{book.chapter ? ` · ${book.chapter}` : ''}</dd>
-              <dt>Time spent reading</dt><dd>{book.readingSeconds ? formatDuration(book.readingSeconds) : '—'}</dd>
+              <dt>Progress</dt><dd>{pct}%{book.chapter ? ` · ${book.chapter}` : ''}{book.readingSeconds ? ` · ${formatDuration(book.readingSeconds)} read` : ''}</dd>
               <dt>Last opened</dt><dd>{formatDate(book.openedAt)}</dd>
               <dt>Added</dt><dd>{formatDate(book.addedAt)}</dd>
               <dt>Reading profile</dt>
@@ -161,8 +174,10 @@ export function BookDetails({ bookId }: { bookId: string }) {
             </dl>
             <div className="row-actions">
               <button className="btn" onClick={reconnect}>{book.missing ? 'Locate the file…' : 'Replace or relink file…'}</button>
+              {book.format === 'epub' && !book.missing && <button className="btn" onClick={() => importNewEdition(book.id)}>Import a newer edition…</button>}
             </div>
           </div>
+          </>}
         </main>
       </div>
       {removing && <RemoveDialog books={[book]} onClose={() => { setRemoving(false); if (!useStore.getState().books.some(b => b.id === bookId)) navigate({ name: 'library' }) }} />}

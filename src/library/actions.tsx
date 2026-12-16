@@ -9,7 +9,8 @@ import { uid } from '../lib/util'
 
 export function openBook(book: Book, experience?: Experience) {
   const s = useStore.getState().settings
-  const exp = experience ?? (configForBook(book).pureByDefault ? 'pure' : s.defaultExperience)
+  const c = configForBook(book)
+  const exp = experience ?? c.openIn ?? (c.pureByDefault ? 'pure' : s.defaultExperience)
   navigate({ name: 'reader', bookId: book.id, experience: exp })
 }
 

@@ -28,6 +28,9 @@ export class ReflowEngine implements ReaderEngine {
   private wheelLock = 0
   private destroyed = false
 
+  /** The parsed book (sections, TOC) for background indexing. */
+  get source(): Any { return this.book }
+
   constructor(host: HTMLElement, book: Any, cb: EngineCallbacks) {
     this.host = host
     this.book = book

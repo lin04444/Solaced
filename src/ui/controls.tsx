@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-export function Switch({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label?: string; id?: string }) {
-  return <input id={id} type="checkbox" role="switch" className="switch" checked={checked} aria-label={label} onChange={e => onChange(e.target.checked)} />
+export function Switch({ checked, onChange, label, id, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; id?: string; disabled?: boolean }) {
+  return <input id={id} type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} aria-label={label} onChange={e => onChange(e.target.checked)} />
 }
 
 export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; label?: string }) {

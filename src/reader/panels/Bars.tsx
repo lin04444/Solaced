@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Book, Experience, InfoToggles } from '../../lib/types'
 import type { ReaderEngine, Relocation } from '../engine'
 import type { Overlay } from '../Reader'
@@ -6,7 +6,8 @@ import { navigate } from '../../lib/store'
 import { backend } from '../../lib/backend'
 import { formatDuration } from '../../lib/util'
 import { canFullscreen } from '../../lib/platform'
-import { IconBack, IconBookmark, IconContents, IconFullscreen, IconMusic, IconNotes, IconSearch, IconType } from '../../ui/icons'
+import { chapterCount, currentRow, flattenToc, LONG_TOC } from '../tocModel'
+import { IconBack, IconBookmark, IconContents, IconFullscreen, IconJournal, IconMusic, IconNotes, IconSearch, IconType } from '../../ui/icons'
 import type { Chamber } from '../../grand/chambers'
 import { NavFlourish } from '../../grand/ornaments'
 
@@ -34,6 +35,7 @@ export function TopBar({ show, book, rel, experience, setExperience, overlay, se
       {btn('search', 'Search', <IconSearch />, 'Ctrl+F')}
       {btn('annotations', 'Bookmarks and notes', <IconNotes />, 'Ctrl+Shift+B')}
       <button className="icon-btn" aria-pressed={bookmarked} aria-label={bookmarked ? 'Remove bookmark' : 'Add bookmark'} title="Bookmark (Ctrl+B)" onClick={onBookmark}><IconBookmark filled={bookmarked} /></button>
+      {btn('journal', 'Journal', <IconJournal />, 'Ctrl+J')}
       {btn('appearance', 'Appearance', <IconType />, 'Ctrl+Shift+A')}
       {experience === 'grand' && btn('orchestra', 'Chamber Orchestra', <IconMusic />, 'Ctrl+Shift+M')}
       <span className="sep" />
@@ -52,12 +54,24 @@ export function BottomBar({ show, rel, engine, book, onHover }: { show: boolean;
   const raw = drag ?? rel?.fraction ?? book.progress
   const frac = Number.isFinite(raw) ? raw : 0
   const pct = Math.round(frac * 1000) / 10
+  // Long books (webnovels) also show "Chapter 1843 of 2107".
+  const rows = useMemo(() => engine && engine.toc.length ? flattenToc(engine.toc) : [], [engine, engine?.toc])
+  let chapterNo: { n: number; total: number } | null = null
+  if (rows.length >= LONG_TOC) {
+    const cur = currentRow(rows, rel?.chapterHref)
+    if (cur) {
+      let n: number | null = null
+      for (let i = cur.index; i >= 0 && n == null; i--) n = rows[i].chapter
+      if (n) chapterNo = { n, total: chapterCount(rows) }
+    }
+  }
   return (
     <div className={`rbar bottom ${show ? 'show' : ''}`} aria-hidden={!show} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
       <div className="row">
         <span>{rel?.chapter || book.title}</span>
         <span>
           {rel?.page && book.format === 'pdf' && <>Page {rel.page.current} of {rel.page.total} · </>}
+          {chapterNo && <>Chapter {chapterNo.n.toLocaleString()} of {chapterNo.total.toLocaleString()} · </>}
           {rel?.minutesLeft && rel.minutesLeft.book > 0 && <>{formatDuration(rel.minutesLeft.book * 60)} left · </>}
           {pct.toFixed(pct < 10 ? 1 : 0)}%
         </span>

@@ -8,8 +8,10 @@ the way: a white page, a single column of text, and nothing else until you ask
 for it. An optional immersive mode, **The Grand Library**, sets the page inside
 one of seven historically inspired reading chambers.
 
-There are no accounts, no telemetry, and no network access. Everything lives on
-your computer.
+There are no accounts and no telemetry. Everything lives on your computer.
+Solaced goes online only when you use **Discover** (free books from Project
+Gutenberg and OPDS catalogues you add) or import a book from a web address;
+see [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 ## Install
 
@@ -18,11 +20,11 @@ The Windows installers are built by GitHub Actions on every push
 
 | Artifact | Contents |
 | --- | --- |
-| `Solaced-windows` | `Solaced_1.0.1_x64-setup.exe` (NSIS installer, per-user, no admin rights needed) and `Solaced_1.0.1_x64_en-US.msi` |
+| `Solaced-windows` | `Solaced_2.0.0_x64-setup.exe` (NSIS installer, per-user, no admin rights needed) and `Solaced_2.0.0_x64_en-US.msi` |
 | `Solaced-windows-portable` | `solaced.exe`, runs without installation |
 
 1. Open the repository's **Actions** tab, choose the latest successful **Build** run and download `Solaced-windows`.
-2. Unzip it and run `Solaced_1.0.1_x64-setup.exe`.
+2. Unzip it and run `Solaced_2.0.0_x64-setup.exe`.
 3. The installers are not code-signed. Windows SmartScreen may show *"Windows protected your PC"*: choose **More info → Run anyway**.
 
 Solaced uses the Microsoft Edge WebView2 runtime, which is part of Windows 10
@@ -62,6 +64,11 @@ Privacy & Data → Create backup* to keep a copy (on iOS it is saved with
 - **Pure Mode** (`F10`): true fullscreen, no controls, no cursor, no in-app notifications. `Esc` leaves it.
 - **The Grand Library** (`F9`): choose a chamber, then shape it in the Chamber Cabinet. Music and ambient sound never start without you pressing play.
 - **Annotations**: select text to highlight, add a note or bookmark; export them as Markdown, text or JSON.
+- **Discover** (`Ctrl+Shift+O`): search and browse Project Gutenberg or your own OPDS catalogues, and add a book with one click. Downloads show in the small arrow next to *Import*. *Import → Import from a web address…* takes a direct link to an EPUB, PDF or text file.
+- **Long books and webnovels**: the contents panel gets a chapter search, *jump to chapter number or percentage*, collapsible volumes and read marking once a book has more than 40 entries, and stays fast with thousands of chapters.
+- **New editions**: when a longer version of a book arrives (from Discover, a web address or a file), Solaced compares the chapters and can update the book in place, keeping position, highlights, notes, journal and settings. The previous file and a copy of all reader data are archived first.
+- **Book workspace**: a book's page has *Overview · Progress · Journal*. Progress shows your own reading time and pace and an estimate of the time left (based only on your own reading). The journal holds notes with #tags, and, if switched on in *Settings → Reading history*, a character journal and a story timeline. `Ctrl+J` opens the journal while reading.
+- **Per-book atmosphere**: in the Appearance panel, a book can keep its own theme and typography, its own chamber in The Grand Library, and the mode it opens in.
 
 All keyboard shortcuts are listed in [docs/SHORTCUTS.md](docs/SHORTCUTS.md) and can be changed in *Settings → Shortcuts*.
 
@@ -126,13 +133,16 @@ npm run e2e
 
 | Path | Purpose |
 | --- | --- |
-| `src-tauri/src` | Rust backend: SQLite library database, import and metadata extraction, file management, backups, logging |
-| `src/library` | Library views, book details, import |
+| `src-tauri/src` | Rust backend: SQLite library database, import and metadata extraction, file management, backups, logging, network and downloads (`net.rs`), edition replacement (`edition.rs`) |
+| `src/library` | Library views, book workspace, import, edition updates |
+| `src/discover` | Discover, content providers (Gutenberg, OPDS), downloads, URL import |
+| `src/journal` | Notes, characters and timeline |
+| `src/stats` | Reading sessions, pace, estimates, milestones |
 | `src/reader` | Reader shell, EPUB/reflowable engine (foliate-js), PDF engine (PDF.js), panels |
 | `src/grand` | The Grand Library: chambers, ornaments, backgrounds, lighting, Chamber Cabinet, Chamber Orchestra |
 | `src/settings` | Settings, reading profiles, themes, shortcuts |
 | `src/styles` | Design tokens and modular stylesheets (`touch.css`: phone and tablet layout) |
-| `docs` | [Progress and known limitations](docs/PROGRESS.md), [shortcuts](docs/SHORTCUTS.md) |
+| `docs` | [Progress and known limitations](docs/PROGRESS.md), [shortcuts](docs/SHORTCUTS.md), [content sources](docs/PROVIDERS.md) |
 
 ## Licences
 
