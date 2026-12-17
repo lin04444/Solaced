@@ -50,7 +50,7 @@ function usePaged(fetchPage: ((cursor: string | null) => Promise<SearchResult>) 
   return { items, next, load, more: () => next && load.state !== 'loading' && run(next), retry: () => run(null) }
 }
 
-export function Discover() {
+export function Discover({ title = 'Discover', embedded = false }: { title?: string; embedded?: boolean } = {}) {
   const sources = useStore(s => s.settings.sources)
   useStore(s => s.kv.discoverRecent)
   useStore(s => s.kv.discoverSearches)
@@ -80,7 +80,7 @@ export function Discover() {
   if (!provider) {
     return (
       <div className="discover">
-        <DiscoverHead provider={null} providers={[]} query="" setQuery={() => {}} />
+        <DiscoverHead title={title} embedded={embedded} provider={null} providers={[]} query="" setQuery={() => {}} />
         <div className="lib-scroll"><div className="empty">
           <h2>No sources are switched on.</h2>
           <p>Discover finds books in catalogues you allow. Turn on Project Gutenberg or add an OPDS catalogue in Settings.</p>
@@ -92,7 +92,7 @@ export function Discover() {
 
   return (
     <div className="discover">
-      <DiscoverHead provider={provider} providers={providers} query={query} setQuery={setQuery} />
+      <DiscoverHead title={title} embedded={embedded} provider={provider} providers={providers} query={query} setQuery={setQuery} />
       <div className="lib-scroll">
         {preparing ? <GridSkeleton />
           : prepared?.error ? <LoadError message={toError(prepared.error).message} kind={toError(prepared.error).kind} retry={() => setAttempt(a => a + 1)} provider={provider} />
@@ -104,11 +104,11 @@ export function Discover() {
   )
 }
 
-function DiscoverHead({ provider, providers, query, setQuery }: { provider: ContentProvider | null; providers: ContentProvider[]; query: string; setQuery: (q: string) => void }) {
+function DiscoverHead({ title, embedded, provider, providers, query, setQuery }: { title: string; embedded: boolean; provider: ContentProvider | null; providers: ContentProvider[]; query: string; setQuery: (q: string) => void }) {
   const canSearch = !!provider?.capabilities.search
   return (
     <header className="lib-head">
-      <h1>Discover</h1>
+      {embedded ? <h2 className="discover-sub">{title}</h2> : <h1>{title}</h1>}
       <div className="spacer" />
       <div className="lib-tools">
         {provider && (
@@ -125,7 +125,7 @@ function DiscoverHead({ provider, providers, query, setQuery }: { provider: Cont
             {providers.map(p => <option key={p.id} value={p.id}>{p.displayName}</option>)}
           </select>
         )}
-        <DownloadsButton />
+        {!embedded && <DownloadsButton />}
       </div>
     </header>
   )

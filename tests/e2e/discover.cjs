@@ -108,8 +108,10 @@ function startCatalogue(files) {
     await page.keyboard.press('Escape')
     await page.waitForSelector('.library')
 
-    // ---- Discover: search, details, download into the library.
+    // ---- Heritage Collection (OPDS catalogues): search, details, download into the library.
     await page.keyboard.press('Control+Shift+O')
+    await page.waitForSelector('.store', { timeout: 8000 })
+    await page.getByRole('button', { name: 'Heritage Collection' }).click()
     await page.waitForSelector('.discover', { timeout: 8000 })
     const select = page.locator('.discover select[aria-label="Source"]')
     if (await select.count()) await select.selectOption({ label: 'Test Catalogue' })

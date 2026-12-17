@@ -12,7 +12,11 @@ export type View =
   | { name: 'settings'; section?: string }
   | { name: 'cabinet' }
   | { name: 'discover' }
+  | { name: 'store'; tab?: StoreTab; genre?: string; series?: string }
+  | { name: 'storeBook'; key: string }
   | { name: 'remote'; providerId: string; remoteId: string }
+
+export type StoreTab = 'discover' | 'genres' | 'wishlist' | 'heritage' | 'purchases'
 
 export interface Toast { id: string; message: string; kind: 'info' | 'error'; action?: { label: string; run: () => void } }
 
@@ -66,6 +70,8 @@ function mergeSettings(s: Partial<AppSettings> | undefined): AppSettings {
     librarySort: { ...d.librarySort, ...(s.librarySort ?? {}) },
     shortcuts: { ...(s.shortcuts ?? {}) },
     sources: { ...d.sources, ...(s.sources ?? {}) },
+    store: { ...d.store, ...(s.store ?? {}) },
+    watch: { ...d.watch, ...(s.watch ?? {}) },
     personal: { ...d.personal, ...(s.personal ?? {}) },
     grand: {
       ...d.grand, ...(s.grand ?? {}),

@@ -46,6 +46,9 @@ pub struct BackupSummary {
     pub covers: usize,
 }
 
+/// The settings key that holds API keys; never written to backups.
+pub const SECRETS_KEY: &str = "secrets";
+
 pub fn build(conn: &Connection, covers_dir: &Path, include_covers: bool, app_version: &str) -> AppResult<Backup> {
     let books = db::list_books(conn)?;
     let mut covers = BTreeMap::new();
@@ -64,7 +67,8 @@ pub fn build(conn: &Connection, covers_dir: &Path, include_covers: bool, app_ver
         books,
         collections: db::list_collections(conn)?,
         annotations: db::list_annotations(conn, None)?,
-        kv: db::kv_all(conn)?,
+        // API keys stay on this computer; a backup may be copied elsewhere.
+        kv: db::kv_all(conn)?.into_iter().filter(|(k, _)| k != SECRETS_KEY).collect(),
         records: db::list_records(conn, None, None)?,
         covers,
     })
@@ -142,7 +146,7 @@ pub fn summarize(path: &Path) -> AppResult<BackupSummary> {
 pub fn restore(conn: &Connection, covers_dir: &Path, b: Backup, mode: &str) -> AppResult<()> {
     let tx = conn.unchecked_transaction()?;
     if mode == "replace" {
-        tx.execute_batch("DELETE FROM records; DELETE FROM annotations; DELETE FROM collection_books; DELETE FROM collections; DELETE FROM books; DELETE FROM kv;")?;
+        tx.execute_batch("DELETE FROM records; DELETE FROM annotations; DELETE FROM collection_books; DELETE FROM collections; DELETE FROM books; DELETE FROM kv WHERE key <> 'secrets';")?;
     } else if mode != "merge" {
         return Err(AppError::invalid("Unknown restore mode."));
     }

@@ -2,7 +2,7 @@
   "name": "solaced",
   "private": true,
   "version": "2.0.0",
-  "description": "Solaced \u2014 a quiet place for reading.",
+  "description": "Solaced — a quiet place for reading.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "dompurify": "^3.5.1",
     "marked": "^18.4.2",
     "pdfjs-dist": "^6.5.438",

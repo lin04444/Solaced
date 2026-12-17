@@ -72,6 +72,17 @@
         "installMode": "currentUser",
         "displayLanguageSelector": false
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "epub"
+        ],
+        "name": "EPUB ebook",
+        "description": "EPUB ebook",
+        "role": "Viewer",
+        "mimeType": "application/epub+zip"
+      }
+    ]
   }
 }

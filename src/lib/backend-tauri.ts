@@ -98,7 +98,16 @@ export async function createTauriBackend(): Promise<Backend> {
     listRecords: (kind, bookId) => call('list_records', { kind: kind ?? null, bookId: bookId ?? null }),
     saveRecord: record => call('save_record', { record }),
     deleteRecord: id => call('delete_record', { id }),
-    netFetchText: url => call('net_fetch_text', { url }),
+    netFetchText: (url, headers) => call('net_fetch_text', { url, headers: headers ?? null }),
+    openExternal: url => call('open_external', { url }),
+    launchPaths: () => call('launch_paths'),
+    onOpenFiles: cb => {
+      let un: (() => void) | null = null
+      let dead = false
+      listen<string[]>('open-files', e => cb(e.payload)).then(u => { if (dead) u(); else un = u })
+      return () => { dead = true; un?.() }
+    },
+    scanFolder: (dir, since, includePdf) => call('scan_folder', { dir, since, includePdf }),
     netProbe: url => call('net_probe', { url }),
     remoteImage: async url => convertFileSrc(await call<string>('net_cache_image', { url })),
     downloadStart: (id, url, name, maxBytes) => call('download_start', { id, url, name, maxBytes: maxBytes ?? null }),

@@ -1,0 +1,112 @@
+openapi: 3.0.3
+info:
+  title: Solaced commerce service
+  version: 0.1.0
+  description: |
+    The service the Solaced app talks to for purchases. It holds every merchant
+    credential (payment provider, distributors), verifies payments, creates
+    distributor orders and issues short-lived download authorisations. The app
+    never holds a merchant secret. Not deployed: this document is the contract
+    the app's `serviceClient` (src/shop/commerce/client.ts) is written against.
+servers:
+  - url: https://commerce.example.invalid/v1
+security:
+  - session: []
+paths:
+  /offers:
+    get:
+      summary: Offers authorised distributors make for an edition in a territory
+      parameters:
+        - { name: isbn, in: query, required: true, schema: { type: string } }
+        - { name: territory, in: query, required: false, schema: { type: string, example: CH } }
+      responses:
+        '200': { description: Offers, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Offer' } } } } }
+  /orders:
+    post:
+      summary: Create an order; the response carries the hosted checkout page
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [offerId], properties: { offerId: { type: string } } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+  /orders/{id}:
+    get:
+      summary: Order state as verified with the payment provider and distributor
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+  /orders/{id}/cancel:
+    post:
+      summary: Cancel an unpaid order, or a paid one the distributor still allows to cancel
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+  /orders/{id}/refund:
+    post:
+      summary: Request a refund (distributor and payment provider rules apply)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '202': { description: Requested }
+  /entitlements:
+    get:
+      summary: Purchases of the signed-in account (restore)
+      responses:
+        '200': { description: Entitlements, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Entitlement' } } } } }
+  /entitlements/{id}/download:
+    post:
+      summary: A short-lived download authorisation for a DRM-free or watermarked file
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Authorisation, content: { application/json: { schema: { $ref: '#/components/schemas/DownloadAuthorization' } } } }
+        '409': { description: The file carries DRM that Solaced does not support }
+  /webhooks/payments:
+    post:
+      summary: Payment provider webhook (signature verified by the service)
+      security: []
+      responses: { '204': { description: Accepted } }
+components:
+  securitySchemes:
+    session: { type: http, scheme: bearer, description: Account session of the reader (sign-in is not part of the app yet) }
+  schemas:
+    Money: { type: object, required: [amount, currency], properties: { amount: { type: number }, currency: { type: string } } }
+    Offer:
+      type: object
+      required: [id, distributorId, isbn, price, territory, formats, drm]
+      properties:
+        id: { type: string }
+        distributorId: { type: string }
+        isbn: { type: string }
+        price: { $ref: '#/components/schemas/Money' }
+        territory: { type: string }
+        formats: { type: array, items: { type: string, enum: [epub, pdf] } }
+        drm: { type: string, enum: [none, watermark, adobe, unknown] }
+    Order:
+      type: object
+      required: [id, offerId, state, price]
+      properties:
+        id: { type: string }
+        offerId: { type: string }
+        state: { type: string, enum: [created, awaiting-payment, paid, failed, cancelled, refunded] }
+        price: { $ref: '#/components/schemas/Money' }
+        checkoutUrl: { type: string, nullable: true }
+        message: { type: string }
+    Entitlement:
+      type: object
+      required: [id, orderId, distributorId, isbn, title, grantedAt]
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        distributorId: { type: string }
+        isbn: { type: string }
+        title: { type: string }
+        grantedAt: { type: integer }
+        revokedAt: { type: integer, nullable: true }
+    DownloadAuthorization:
+      type: object
+      required: [url, format, drm, expiresAt]
+      properties:
+        url: { type: string, description: https only }
+        format: { type: string, enum: [epub, pdf] }
+        drm: { type: string, enum: [none, watermark] }
+        expiresAt: { type: integer }
+        sha256: { type: string }

@@ -114,7 +114,14 @@ try {
   const badKind = await invoke('save_record', { record: { ...rec, id: 'bad', kind: 'nonsense' } })
   check('unknown record kinds are refused', !!badKind.err)
 
-  // Network (only when SOLACED_NET_TESTS=1; needs www.gutenberg.org).
+  // Bookstore safeguards in the native layer (no network needed).
+  const badHeader = await invoke('net_fetch_text', { url: 'https://www.googleapis.com/books/v1/volumes?q=dune', headers: [['Authorization', 'Bearer x']] })
+  check('only allow-listed API headers are sent', !!badHeader.err, JSON.stringify(badHeader.err))
+  const badLink = await invoke('open_external', { url: 'https://example.com/' })
+  const plainLink = await invoke('open_external', { url: 'http://play.google.com/store/books' })
+  check('external links are limited to official https pages', !!badLink.err && !!plainLink.err)
+
+  // Network (only when SOLACED_NET_TESTS=1; needs www.gutenberg.org and www.googleapis.com).
   if (process.env.SOLACED_NET_TESTS === '1') {
     const feed = await invoke('net_fetch_text', { url: 'https://www.gutenberg.org/ebooks/search.opds/?query=austen' })
     check('fetch Gutenberg OPDS feed', /<feed/.test(feed.ok?.text ?? ''), JSON.stringify(feed.err ?? feed.ok?.contentType))
@@ -125,6 +132,12 @@ try {
     const page = await invoke('download_start', { id: 'wd-page', url: 'https://www.gutenberg.org/ebooks/1342', name: 'page', maxBytes: null })
     check('a web page is refused as a book', !!page.err, JSON.stringify(page.err ?? page.ok))
     await invoke('download_discard', { id: 'wd-test' })
+    // Google Books through the native client. In the cloud test environment the
+    // proxy supplies the real key for this header; elsewhere set GOOGLE_BOOKS_TEST_KEY.
+    const g = await invoke('net_fetch_text', { url: 'https://www.googleapis.com/books/v1/volumes?q=intitle:%22The%20Way%20of%20Kings%22%20inauthor:Sanderson&country=CH&maxResults=5', headers: [['X-Goog-Api-Key', process.env.GOOGLE_BOOKS_TEST_KEY || 'supplied-by-proxy']] })
+    let items = []
+    try { items = JSON.parse(g.ok?.text ?? '{}').items ?? [] } catch { /* not JSON */ }
+    check('Google Books answers through the native client', items.some(v => v.volumeInfo?.title === 'The Way of Kings'), JSON.stringify(g.err ?? items.length))
   }
 } catch (e) {
   check('unexpected error', false, String(e))

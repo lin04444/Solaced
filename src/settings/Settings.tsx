@@ -11,6 +11,7 @@ import { isIOS, isStandalone, isTouch, isWebApp } from '../lib/platform'
 import { ReadingSettings } from './ReadingSettings'
 import { ShortcutSettings } from './Shortcuts'
 import { SourceSettingsSection } from './Sources'
+import { StoreSettingsSection } from './StoreSettings'
 import { ReadingHistory } from './History'
 import { allChambers } from '../grand/chambers'
 import { PERIOD_LABELS, type Period } from '../grand/atmosphere'
@@ -22,6 +23,7 @@ const SECTIONS = [
   { id: 'reading', label: 'Reading' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'library', label: 'Library' },
+  { id: 'store', label: 'Bookstore' },
   { id: 'sources', label: 'Content sources' },
   { id: 'history', label: 'Reading history' },
   { id: 'grand', label: 'The Grand Library' },
@@ -37,7 +39,8 @@ const LEDES: Record<string, string> = {
   reading: 'Profiles, themes and what the reader shows while you read.',
   shortcuts: 'Every action can be reached from the keyboard. Click “Add” and press a new combination.',
   library: isWebApp ? 'How your books are imported and kept on this device.' : 'Where your books live and how they are imported.',
-  sources: 'Where Discover finds books, and how downloads are handled.',
+  store: 'Catalogues, prices and partners of the bookstore.',
+  sources: 'Where the Heritage Collection finds books, and how downloads are handled.',
   history: 'A private record of your reading. It never leaves this device.',
   grand: 'An optional, immersive way of reading. Chambers are arranged in the Chamber Cabinet.',
   privacy: isWebApp
@@ -70,6 +73,7 @@ export function Settings({ section = 'general' }: { section?: string }) {
           {current === 'reading' && <ReadingSettings />}
           {current === 'shortcuts' && <ShortcutSettings />}
           {current === 'library' && <LibrarySettings />}
+          {current === 'store' && <StoreSettingsSection />}
           {current === 'sources' && <SourceSettingsSection />}
           {current === 'history' && <ReadingHistory />}
           {current === 'grand' && <GrandSettingsSection />}
@@ -143,6 +147,7 @@ function LibrarySettings() {
       <Field label="Duplicates" hint="Recognised by file contents, not by name">
         <Segmented value={s.duplicates} onChange={v => updateSettings({ duplicates: v })} label="Duplicates" options={[{ value: 'skip', label: 'Skip' }, { value: 'keep', label: 'Import anyway' }]} />
       </Field>
+      {!isWebApp && <WatchedFolders />}
       <h3>Maintenance</h3>
       <div className="row-actions">
         <button className="btn" onClick={async () => {
@@ -151,6 +156,43 @@ function LibrarySettings() {
         {!isWebApp && <span className="muted small">{books.length} books · {managed} copied into the library · {books.length - managed} referenced</span>}
       </div>
       {!isWebApp && <p className="help">Removing a book from the library never deletes its file unless you explicitly choose to move it to the Recycle Bin.</p>}
+    </>
+  )
+}
+
+function WatchedFolders() {
+  const w = useStore(st => st.settings.watch)
+  const set = async (patch: Partial<AppSettings['watch']>) => {
+    await updateSettings({ watch: { ...useStore.getState().settings.watch, ...patch } })
+    const { startWatching } = await import('../library/incoming')
+    startWatching()
+  }
+  const add = async () => {
+    const paths = await backend.pickFiles({ directory: true, title: 'Choose a folder to watch for new books' })
+    const dir = paths?.[0]
+    if (!dir || w.folders.includes(dir)) return
+    const { markFolder } = await import('../library/incoming')
+    await markFolder(dir)
+    await set({ folders: [...w.folders, dir] })
+  }
+  return (
+    <>
+      <h3>Watched folders</h3>
+      <p className="help">Optional. Solaced looks for new EPUB files in the folders you choose here — for example where your browser saves books you bought — and adds them to your library. Files that were already in a folder when you added it are left alone, as is every folder you have not chosen. Subfolders are not searched.</p>
+      {w.folders.map(f => (
+        <div key={f} className="row-actions">
+          <span className="code-path">{f}</span>
+          <button className="link-btn" onClick={() => set({ folders: w.folders.filter(x => x !== f) })}>Stop watching</button>
+        </div>
+      ))}
+      <div className="row-actions">
+        <button className="btn" onClick={add}>Watch a folder…</button>
+        {w.folders.length > 0 && <button className="link-btn" onClick={async () => { const { scanWatched } = await import('../library/incoming'); scanWatched() }}>Look now</button>}
+      </div>
+      {w.folders.length > 0 && <>
+        <Field label="Also add PDF files"><Switch checked={w.includePdf} label="Also add PDF files" onChange={v => set({ includePdf: v })} /></Field>
+        <Field label="Open a new book after adding it"><Switch checked={w.openAfterImport} label="Open a new book after adding it" onChange={v => set({ openAfterImport: v })} /></Field>
+      </>}
     </>
   )
 }

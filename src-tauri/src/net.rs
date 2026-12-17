@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 const MAX_REDIRECTS: usize = 8;
+/// Request headers the interface may add (catalogue API keys and language).
+const ALLOWED_HEADERS: [&str; 2] = ["X-Goog-Api-Key", "Accept-Language"];
 pub const MAX_TEXT_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_DOWNLOAD_BYTES: u64 = 1024 * 1024 * 1024;
@@ -63,12 +65,20 @@ impl Net {
         for _ in 0..=MAX_REDIRECTS {
             self.pace(&current);
             let mut req = self.agent.get(current.as_str());
+            let same_host = current.host_str() == url.host_str();
             for (k, v) in headers {
+                // API keys go only to the host they were meant for, never along a redirect elsewhere.
+                if !same_host && ALLOWED_HEADERS.iter().any(|h| h.eq_ignore_ascii_case(k)) {
+                    continue;
+                }
                 req = req.set(k, v);
             }
             let resp = match req.call() {
                 Ok(r) => r,
-                Err(ureq::Error::Status(code, r)) => return Err(status_error(code, &r)),
+                Err(ureq::Error::Status(code, r)) => {
+                    let base = status_error(code, &r);
+                    return Err(api_error(code, r).unwrap_or(base));
+                }
                 Err(ureq::Error::Transport(t)) => return Err(transport_error(&t)),
             };
             if (300..400).contains(&resp.status()) {
@@ -87,9 +97,18 @@ impl Net {
         Err(AppError::new("network", "The source redirected too many times."))
     }
 
-    pub fn fetch_text(&self, url: &str) -> AppResult<FetchedText> {
+    pub fn fetch_text(&self, url: &str, extra: &[(String, String)]) -> AppResult<FetchedText> {
         let url = parse_url(url)?;
-        let (resp, final_url) = self.get(&url, &[("Accept", "application/atom+xml, application/xml;q=0.9, application/json;q=0.9, text/*;q=0.5".into())])?;
+        let mut headers: Vec<(&str, String)> = vec![("Accept", "application/atom+xml, application/xml;q=0.9, application/json;q=0.9, text/*;q=0.5".into())];
+        for (k, v) in extra {
+            // Only headers a catalogue API needs; never cookies or authorisation of other kinds.
+            let name = ALLOWED_HEADERS.iter().find(|h| h.eq_ignore_ascii_case(k)).ok_or_else(|| AppError::invalid("This request header is not allowed."))?;
+            if v.len() > 512 || v.chars().any(|c| c.is_control()) {
+                return Err(AppError::invalid("Invalid header value."));
+            }
+            headers.push((name, v.clone()));
+        }
+        let (resp, final_url) = self.get(&url, &headers)?;
         let content_type = resp.content_type().to_string();
         let charset = resp.charset().to_ascii_lowercase();
         let bytes = read_limited(resp.into_reader(), MAX_TEXT_BYTES, "The source sent an unreasonably large response.")?;
@@ -318,6 +337,29 @@ pub fn check_redirect(from: &Url, to: &Url) -> AppResult<()> {
         return Err(AppError::new("unsafeRedirect", "The source redirected from a secure to an insecure address, so Solaced stopped."));
     }
     Ok(())
+}
+
+/// Catalogue APIs (Google) explain quota and key problems in a JSON body.
+fn api_error(code: u16, r: ureq::Response) -> Option<AppError> {
+    if !r.content_type().contains("json") {
+        return None;
+    }
+    let body = read_limited(r.into_reader(), 16 * 1024, "").ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    let err = v.get("error")?;
+    let message = err.get("message").and_then(|m| m.as_str()).unwrap_or("").chars().take(300).collect::<String>();
+    let reason = err.pointer("/errors/0/reason").and_then(|m| m.as_str()).or_else(|| err.pointer("/details/0/reason").and_then(|m| m.as_str())).unwrap_or("");
+    let lower = format!("{message} {reason}").to_ascii_lowercase();
+    let kind = if lower.contains("quota") || lower.contains("ratelimit") || lower.contains("dailylimit") {
+        "quota"
+    } else if lower.contains("api key") || lower.contains("api_key") || lower.contains("keyinvalid") || reason.eq_ignore_ascii_case("API_KEY_INVALID") {
+        "badKey"
+    } else if code == 403 && (lower.contains("disabled") || lower.contains("not been used")) {
+        "apiDisabled"
+    } else {
+        return None;
+    };
+    Some(AppError::new(kind, if message.is_empty() { format!("The catalogue refused the request (HTTP {code}).") } else { message }))
 }
 
 fn status_error(code: u16, r: &ureq::Response) -> AppError {

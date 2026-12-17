@@ -29,6 +29,8 @@ export interface DownloadItem {
   source: Omit<SourceLink, 'downloadedAt'> | null
   /** Replace this library book with the downloaded edition */
   updateBookId: string | null
+  /** Purchases: always import, then let the fulfilment step match and announce the book */
+  afterImport: ((book: Book, isNew: boolean) => Promise<boolean>) | null
 }
 
 export interface HistoryEntry { title: string; author: string; at: number; state: 'done' | 'failed'; bookId: string | null; url: string; detail?: string }
@@ -84,14 +86,14 @@ export function ownedBook(providerId: string, remoteId: string, title?: string, 
   return books.find(b => norm(b.title) === t && (!a || !b.author || norm(b.author).includes(a.split(' ').pop() ?? a)))
 }
 
-export function enqueue(o: { url: string; title: string; author?: string; coverUrl?: string | null; source?: DownloadItem['source']; updateBookId?: string | null }) {
+export function enqueue(o: { url: string; title: string; author?: string; coverUrl?: string | null; source?: DownloadItem['source']; updateBookId?: string | null; afterImport?: DownloadItem['afterImport'] }) {
   ensureListener()
   const active = useDownloads.getState().items.find(i => i.url === o.url && (i.state === 'queued' || i.state === 'downloading' || i.state === 'importing'))
   if (active) return active.id
   const id = 'dl-' + uid().replace(/[^a-z0-9]/gi, '').slice(0, 20)
   set(items => [...items, {
     id, title: o.title, author: o.author ?? '', coverUrl: o.coverUrl ?? null, url: o.url, state: 'queued', received: 0, total: null, speed: 0,
-    error: null, errorKind: null, bookId: null, startedAt: Date.now(), source: o.source ?? null, updateBookId: o.updateBookId ?? null,
+    error: null, errorKind: null, bookId: null, startedAt: Date.now(), source: o.source ?? null, updateBookId: o.updateBookId ?? null, afterImport: o.afterImport ?? null,
   }])
   pump()
   return id
@@ -132,7 +134,7 @@ async function finish(id: string, path: string) {
   const it = getItem(id)!
   const st = useStore.getState()
   const s = st.settings
-  if (!s.sources.autoImport && !it.updateBookId) {
+  if (!s.sources.autoImport && !it.updateBookId && !it.afterImport) {
     let dir = s.sources.downloadDir
     if (!dir && backend.kind === 'tauri') dir = st.info?.defaultLibraryDir ?? null
     const saved = await backend.downloadKeep(id, dir ?? '')
@@ -170,6 +172,10 @@ async function settle(it: DownloadItem, report: Awaited<ReturnType<typeof backen
   patch(id, { state: 'done', bookId })
   remember({ title: it.title, author: it.author, at: Date.now(), state: 'done', bookId, url: it.url })
   if (added && added.format === 'pdf') import('../reader/books/inspect').then(m => m.enrichPdfs([added])).catch(() => {})
+  if (it.afterImport && bookId) {
+    const book = added ?? useStore.getState().books.find(b => b.id === bookId)
+    if (book && await it.afterImport(book, !!added)) return
+  }
   if (added && it.updateBookId) {
     // A requested update: compare and replace with the reader's confirmation.
     const old = useStore.getState().books.find(b => b.id === it.updateBookId)

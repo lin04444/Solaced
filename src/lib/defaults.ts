@@ -137,6 +137,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
       },
     },
   },
+  store: { disabled: [], region: null, language: 'en', theme: 'app', heritageOnFront: false, sandbox: false, commerceUrl: null },
+  watch: { folders: [], includePdf: false, openAfterImport: false },
   sources: {
     disabled: [],
     catalogs: [],

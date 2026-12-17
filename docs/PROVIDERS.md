@@ -1,7 +1,12 @@
 # Content sources
 
-Discover and *Import from a web address* are the only parts of Solaced that use
-the network, and only when the reader uses them. Each source is a
+This page covers the **Heritage Collection** (Project Gutenberg, OPDS) and
+*Import from a web address*. The bookstore's catalogues (Google Books, Open
+Library) and commercial partners are described in [STORE.md](STORE.md) and
+[COMMERCE.md](COMMERCE.md).
+
+The bookstore, the Heritage Collection and *Import from a web address* are the
+only parts of Solaced that use the network, and only when the reader uses them. Each source is a
 `ContentProvider` (`src/discover/types.ts`). Every provider turns its own data
 into the same `RemoteBook` shape, so the interface never depends on a
 particular site.

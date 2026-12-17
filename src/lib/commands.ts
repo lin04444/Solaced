@@ -46,7 +46,7 @@ export const COMMANDS: CommandDef[] = [
   { id: 'import', label: 'Import books', keys: ['Ctrl+O'], scope: 'app', palette: true, group: 'Application' },
   { id: 'importFolder', label: 'Import a folder', keys: [], scope: 'app', palette: true, group: 'Application' },
   { id: 'importUrl', label: 'Import from a web address', keys: [], scope: 'app', palette: true, group: 'Application' },
-  { id: 'discover', label: 'Discover books', keys: ['Ctrl+Shift+O'], scope: 'app', palette: true, group: 'Application' },
+  { id: 'discover', label: 'Open the bookstore', keys: ['Ctrl+Shift+O'], scope: 'app', palette: true, group: 'Application' },
   { id: 'journal', label: 'Reading journal for this book', keys: ['Ctrl+J'], scope: 'reader', palette: true, group: 'Reading' },
   { id: 'searchLibrary', label: 'Search library', keys: ['Ctrl+K'], scope: 'app', palette: true, group: 'Application' },
   { id: 'escape', label: 'Close overlay or exit Pure Mode', keys: ['Escape'], scope: 'app', fixed: true, group: 'Application' },

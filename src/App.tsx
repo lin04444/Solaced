@@ -35,6 +35,7 @@ export function App() {
       // Show the window once the first render is committed (no white flash). Not
       // requestAnimationFrame: a hidden webview does not paint, so it would never fire.
       setTimeout(() => backend.showWindow(), 30)
+      import('./library/incoming').then(m => m.startIncoming())
     })
     const mq = matchMedia('(prefers-color-scheme: dark)')
     const onMq = () => useStore.setState({ systemDark: mq.matches })
@@ -65,7 +66,7 @@ export function App() {
       onCommand('import', () => { pickAndImport(false) }),
       onCommand('importFolder', () => { pickAndImport(true) }),
       onCommand('cabinet', () => navigate({ name: 'cabinet' })),
-      onCommand('discover', () => navigate({ name: 'discover' })),
+      onCommand('discover', () => navigate({ name: 'store' })),
       onCommand('importUrl', () => setUrlImport(true)),
       onCommand('searchLibrary', () => {
         if (useStore.getState().view.name !== 'library') navigate({ name: 'library' })
@@ -74,7 +75,8 @@ export function App() {
       onCommand('escape', () => {
         const v = useStore.getState().view
         if (v.name === 'remote') { navigate({ name: 'discover' }); return true }
-        if (v.name === 'settings' || v.name === 'details' || v.name === 'cabinet' || v.name === 'discover') { navigate(useStore.getState().previousView?.name === 'reader' ? useStore.getState().previousView! : { name: 'library' }); return true }
+        if (v.name === 'storeBook' || (v.name === 'store' && (v.genre || v.series))) { const p = useStore.getState().previousView; navigate(p && p.name !== 'storeBook' && p.name !== 'reader' ? p : { name: 'store' }); return true }
+        if (v.name === 'settings' || v.name === 'details' || v.name === 'cabinet' || v.name === 'discover' || v.name === 'store') { navigate(useStore.getState().previousView?.name === 'reader' ? useStore.getState().previousView! : { name: 'library' }); return true }
         return false
       }),
     ]
@@ -101,7 +103,9 @@ export function App() {
       <div className="screen">
         <Suspense fallback={<div className="loading-screen" />}>
           {view.name === 'library' && <Library />}
-          {view.name === 'discover' && <Library discover />}
+          {view.name === 'discover' && <Library store={{ tab: 'heritage' }} />}
+          {view.name === 'store' && <Library store={{ tab: view.tab ?? 'discover', genre: view.genre, series: view.series }} />}
+          {view.name === 'storeBook' && <Library store={{ tab: 'discover', book: view.key }} />}
           {view.name === 'remote' && <RemoteDetails key={view.providerId + view.remoteId} providerId={view.providerId} remoteId={view.remoteId} />}
           {view.name === 'details' && <BookDetails bookId={view.bookId} />}
           {view.name === 'settings' && <Settings section={view.section} />}

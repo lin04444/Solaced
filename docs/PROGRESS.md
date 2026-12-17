@@ -1,8 +1,27 @@
 # Solaced — development progress
 
-Status as of 2026-12-16. Version 2.0.0.
+Status as of 2026-12-17. Version 2.0.0 plus the live bookstore (unreleased).
 
 ## Implemented
+
+**Bookstore (live commercial catalogue).** Storefront with a featured carousel,
+curated shelves (Featured Novels, Worlds Beyond Reality, Webnovels and Serials,
+Japanese Light Novels, Korean Fantasy, Progression/Epic Fantasy, Science
+Fiction, Contemporary Fiction, Recent Releases, Series to Follow), genre pages,
+series pages, wishlist, Heritage Collection tab, purchase history, light/dark
+storefront theme. Catalogues: Google Books API (key from Settings, sent only in
+the `X-Goog-Api-Key` header through the native client) and Open Library.
+Search by title, author, series, ISBN, publisher, genre with suggestions,
+debounce, paging, caching, duplicate handling and filters. Book pages with
+status (Discover / Preview / Available externally / Purchase integration
+unavailable / In your library), real prices and official retailer links.
+Provider management in Settings → Bookstore with honest partner states.
+Commerce architecture (catalogue vs. offers, orders, entitlements, download
+authorisation, fulfilment pipeline) and a development-only purchase sandbox
+that is removed from release builds. Commerce service contract and a Publizon
+Retailer API adapter built from its published OpenAPI document (server/,
+inactive). EPUB file association, Open with, single instance, optional watched
+folders. See docs/STORE.md and docs/COMMERCE.md.
 
 **Application shell.** Tauri 2 desktop app (Rust backend, React + TypeScript
 interface), offline, no network permissions beyond the local asset protocol.

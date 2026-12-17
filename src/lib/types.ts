@@ -230,6 +230,32 @@ export interface AppSettings {
   grand: GrandSettings
   sources: SourceSettings
   personal: PersonalSettings
+  store: StoreSettings
+  watch: WatchSettings
+}
+
+export interface StoreSettings {
+  /** Catalogue sources the reader switched off ('google-books', 'open-library') */
+  disabled: string[]
+  /** ISO country for prices and availability; null = from the system language */
+  region: string | null
+  /** Preferred catalogue language (ISO 639-1), or '' for any */
+  language: string
+  /** Storefront colours: follow the interface, or always light/dark */
+  theme: 'app' | 'light' | 'dark'
+  /** Show the Heritage Collection (public domain) on the storefront too */
+  heritageOnFront: boolean
+  /** Development builds only: the sandbox distributor for test purchases */
+  sandbox: boolean
+  /** Address of the optional Solaced commerce service (none until it exists) */
+  commerceUrl: string | null
+}
+
+export interface WatchSettings {
+  /** Folders the reader chose to watch for new ebooks (e.g. a browser's download folder) */
+  folders: string[]
+  includePdf: boolean
+  openAfterImport: boolean
 }
 
 export interface SourceSettings {

@@ -118,6 +118,14 @@ export async function createBrowserBackend(): Promise<Backend> {
       if (!navigator.onLine) throw new BackendError('offline', 'You are offline. Discover needs an internet connection.')
       throw new BackendError('cors', 'This source does not allow access from a web browser. It works in the Solaced desktop app.')
     }
+    if ([400, 403, 429].includes(r.status) && (r.headers.get('content-type') ?? '').includes('json')) {
+      const body = await r.clone().json().catch(() => null) as { error?: { message?: string; errors?: { reason?: string }[] } } | null
+      const msg = body?.error?.message ?? ''
+      const t = `${msg} ${body?.error?.errors?.[0]?.reason ?? ''}`.toLowerCase()
+      if (/quota|ratelimit|dailylimit/.test(t)) throw new BackendError('quota', msg)
+      if (/api key|keyinvalid/.test(t)) throw new BackendError('badKey', msg)
+      if (r.status === 403 && /disabled|not been used/.test(t)) throw new BackendError('apiDisabled', msg)
+    }
     if (r.status === 401 || r.status === 403) throw new BackendError('permission', 'This source requires signing in or does not allow access to this item.')
     if (r.status === 404 || r.status === 410) throw new BackendError('notFound', 'The source no longer has this item (not found).')
     if (r.status === 429) throw new BackendError('rateLimited', 'The source asked Solaced to slow down. Try again in a little while.')
@@ -419,8 +427,12 @@ export async function createBrowserBackend(): Promise<Backend> {
       await persist()
     },
     deleteRecord: async id => { state.records = records().filter(r => r.id !== id); await persist() },
-    netFetchText: async url => {
-      const r = await netFetch(url)
+    openExternal: async url => { window.open(url, '_blank', 'noopener,noreferrer') },
+    launchPaths: async () => [],
+    onOpenFiles: () => () => {},
+    scanFolder: async () => { throw new BackendError('unsupported', 'Watched folders are available in the desktop app.') },
+    netFetchText: async (url, headers) => {
+      const r = await netFetch(url, headers?.length ? { headers: Object.fromEntries(headers) } : undefined)
       const bytes = await readLimited(r, 8 * 1024 * 1024)
       const charset = /charset=([^;]+)/i.exec(r.headers.get('content-type') ?? '')?.[1]
       let text: string

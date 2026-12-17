@@ -18,6 +18,8 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager, State};
 
 pub struct AppState {
+    /// Ebook files Solaced was started with, handed to the interface once.
+    launch: Mutex<Vec<String>>,
     db: Mutex<Connection>,
     db_path: PathBuf,
     data_dir: PathBuf,
@@ -286,9 +288,9 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T> + Send + '
 }
 
 #[tauri::command]
-async fn net_fetch_text(app: tauri::AppHandle, url: String) -> AppResult<net::FetchedText> {
+async fn net_fetch_text(app: tauri::AppHandle, url: String, headers: Option<Vec<(String, String)>>) -> AppResult<net::FetchedText> {
     let n = app.state::<AppState>().net.clone();
-    blocking(move || n.fetch_text(&url)).await
+    blocking(move || n.fetch_text(&url, &headers.unwrap_or_default())).await
 }
 
 #[tauri::command]
@@ -523,6 +525,103 @@ fn log_message(level: String, message: String) {
     }
 }
 
+
+// ---------------- external links, launch files, watched folders ----------------
+
+/// Hosts whose pages Solaced may open in the system browser: official catalogue,
+/// preview and retailer pages only. Everything else stays closed.
+const EXTERNAL_HOSTS: &[&str] = &[
+    "books.google.com", "play.google.com", "www.google.com", "books.googleusercontent.com",
+    "openlibrary.org", "archive.org",
+    "www.gutenberg.org", "gutenberg.org",
+    "standardebooks.org",
+    "j-novel.club", "www.wuxiaworld.com", "wuxiaworld.com",
+    "publizon.com", "www.publizon.com", "bookwire.de", "www.bookwire.de", "streetlib.com", "www.streetlib.com",
+    "cantook.com", "www.cantook.com", "libri.de", "www.libri.de",
+    "console.cloud.google.com", "developers.google.com",
+    "retailer-api.dev.wedobooks.io", "www.bookwire.net", "cantook-cloud-partners-documentation-prod.pages.dev", "streetlib.helpscoutdocs.com",
+];
+
+fn external_allowed(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|h| EXTERNAL_HOSTS.iter().any(|a| h.eq_ignore_ascii_case(a)))
+}
+
+/// Open an official page (store, preview, provider documentation) in the default browser.
+#[tauri::command]
+fn open_external(app: tauri::AppHandle, url: String) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let parsed = url::Url::parse(&url).map_err(|_| AppError::invalid("Invalid address."))?;
+    if !external_allowed(&parsed) {
+        return Err(AppError::invalid("Solaced only opens official store and catalogue pages."));
+    }
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| AppError::new("io", &format!("The browser could not be opened: {e}")))
+}
+
+const OPENABLE: &[&str] = &["epub", "pdf", "txt", "md", "markdown", "html", "htm"];
+
+/// Ebook files passed on the command line (Windows "Open with", double-click on an .epub).
+fn ebook_args(args: &[String]) -> Vec<String> {
+    args.iter()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| OPENABLE.contains(&e.to_ascii_lowercase().as_str())))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[tauri::command]
+fn launch_paths(state: State<AppState>) -> Vec<String> {
+    std::mem::take(&mut *state.launch.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderFile { path: String, modified: i64, size: u64 }
+
+/// New ebook files in a folder the reader chose to watch. Only EPUB (and PDF when
+/// asked) directly inside the folder; partial downloads and hidden files are skipped.
+#[tauri::command]
+async fn scan_folder(dir: String, since: i64, include_pdf: bool) -> AppResult<Vec<FolderFile>> {
+    blocking(move || {
+        let path = std::path::PathBuf::from(&dir);
+        if !path.is_dir() {
+            return Err(AppError::new("notFound", "The watched folder no longer exists."));
+        }
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(&path)?.flatten().take(5000) {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || name.starts_with('~') {
+                continue;
+            }
+            let ext = p.extension().and_then(|x| x.to_str()).map(|x| x.to_ascii_lowercase()).unwrap_or_default();
+            if !(ext == "epub" || (include_pdf && ext == "pdf")) {
+                continue;
+            }
+            let Ok(meta) = e.metadata() else { continue };
+            if !meta.is_file() || meta.len() == 0 || meta.len() > net::MAX_DOWNLOAD_BYTES {
+                continue;
+            }
+            let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0);
+            // A file still being written by a browser is left for the next scan.
+            if modified <= since || chrono_now_ms() - modified < 3000 {
+                continue;
+            }
+            out.push(FolderFile { path: p.to_string_lossy().into_owned(), modified, size: meta.len() });
+        }
+        Ok(out)
+    })
+    .await
+}
+
+fn chrono_now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let paths = app.path();
     let data_dir = paths.app_data_dir()?;
@@ -549,6 +648,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let state = AppState {
+        launch: Mutex::new(ebook_args(&std::env::args().collect::<Vec<_>>())),
         net: std::sync::Arc::new(net::Net::new(&app.package_info().version.to_string())),
         remote_covers_dir: paths.app_cache_dir().unwrap_or_else(|_| data_dir.join("cache")).join("remote-covers"),
         downloads_dir,
@@ -585,10 +685,25 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // A second launch (double-click on an .epub while Solaced is open) hands its files to this window.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            let files = ebook_args(&args);
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            if !files.is_empty() {
+                let _ = app.emit("open-files", files);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             app_info,
+            open_external,
+            launch_paths,
+            scan_folder,
             list_books,
             update_book,
             save_progress,
@@ -635,4 +750,34 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Solaced");
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[test]
+    fn only_official_https_pages_open_externally() {
+        let ok = |u: &str| external_allowed(&url::Url::parse(u).unwrap());
+        assert!(ok("https://play.google.com/store/books/details?id=abc"));
+        assert!(ok("https://books.google.com/books?id=abc&printsec=frontcover"));
+        assert!(!ok("http://play.google.com/store"));
+        assert!(!ok("https://evil.example/play.google.com"));
+        assert!(!ok("https://play.google.com.evil.example/"));
+        assert!(!ok("https://user:pw@play.google.com/"));
+        assert!(!ok("file:///C:/Windows/system32/calc.exe"));
+    }
+
+    #[test]
+    fn launch_arguments_keep_only_existing_ebooks() {
+        let dir = std::env::temp_dir().join(format!("solaced-args-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let book = dir.join("A Book.epub");
+        std::fs::write(&book, b"x").unwrap();
+        let exe = dir.join("notes.exe");
+        std::fs::write(&exe, b"x").unwrap();
+        let args = vec!["solaced".into(), "--flag".into(), book.to_string_lossy().into(), exe.to_string_lossy().into(), dir.join("missing.epub").to_string_lossy().into()];
+        assert_eq!(ebook_args(&args), vec![book.to_string_lossy().to_string()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

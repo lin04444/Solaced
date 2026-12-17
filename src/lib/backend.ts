@@ -64,7 +64,16 @@ export interface Backend {
   deleteRecord(id: string): Promise<void>
 
   // Network (Discover, URL import, downloads). All of it is user-initiated.
-  netFetchText(url: string): Promise<FetchedText>
+  /** GET a text resource. `headers` may carry only catalogue headers (X-Goog-Api-Key, Accept-Language). */
+  netFetchText(url: string, headers?: [string, string][]): Promise<FetchedText>
+  /** Open an official store, preview or catalogue page in the system browser. */
+  openExternal(url: string): Promise<void>
+  /** Ebook files Solaced was started with ("Open with", double-click). Returned once. */
+  launchPaths(): Promise<string[]>
+  /** Files handed over by a second launch while Solaced is open. */
+  onOpenFiles(cb: (paths: string[]) => void): () => void
+  /** New ebook files in a watched folder, modified after `since` (ms). Desktop only. */
+  scanFolder(dir: string, since: number, includePdf: boolean): Promise<{ path: string; modified: number; size: number }[]>
   netProbe(url: string): Promise<UrlProbe>
   /** A displayable URL for a remote image (cached locally on the desktop). */
   remoteImage(url: string): Promise<string>

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent as RKE } from 'react'
-import { navigate, pickAndImport, updateSettings, useStore } from '../lib/store'
+import { navigate, pickAndImport, updateSettings, useStore, type StoreTab } from '../lib/store'
 import type { AppSettings, Book } from '../lib/types'
 import { STATUS_LABELS, FORMAT_LABELS } from '../lib/defaults'
 import { relativeDate } from '../lib/util'
@@ -11,7 +11,7 @@ import { deviceNoun, isTouch } from '../lib/platform'
 import { backend } from '../lib/backend'
 import { chamberById } from '../grand/chambers'
 import { runCommand } from '../lib/commands'
-import { Discover } from '../discover/Discover'
+import { Store } from '../shop/ui/Store'
 import { DownloadsButton } from '../discover/DownloadsButton'
 import { IconChevron } from '../ui/icons'
 
@@ -44,7 +44,8 @@ function sortBooks(books: Book[], s: AppSettings['librarySort']) {
   return [...books].sort((a, b) => cmp[s.key](a, b) * dir)
 }
 
-export function Library({ discover = false }: { discover?: boolean }) {
+export function Library({ store }: { store?: { tab: StoreTab; genre?: string; series?: string; book?: string } }) {
+  const discover = !!store
   const books = useStore(s => s.books)
   const collections = useStore(s => s.collections)
   const settings = useStore(s => s.settings)
@@ -125,7 +126,7 @@ export function Library({ discover = false }: { discover?: boolean }) {
       <nav className={`lib-nav ${navOpen ? 'open' : ''}`} aria-label="Library">
         <div className="wordmark"><Mark />Solaced</div>
         <div className="group">
-          <button className="nav-item" aria-current={discover} onClick={() => { setNavOpen(false); navigate({ name: 'discover' }) }}><span>Discover</span></button>
+          <button className="nav-item" aria-current={discover} onClick={() => { setNavOpen(false); navigate({ name: 'store' }) }}><span>Bookstore</span></button>
         </div>
         <div className="group">
           {([['all', 'All books'], ['reading', 'Reading'], ['unread', 'Unread'], ['finished', 'Finished'], ['onhold', 'On hold'], ['archived', 'Archived'], ['favorites', 'Favorites'], ['recent', 'Recently opened']] as [Filter, string][]).map(([f, l]) => (
@@ -153,7 +154,7 @@ export function Library({ discover = false }: { discover?: boolean }) {
       </nav>
 
       <main className="lib-main">
-        {discover ? <Discover /> : <>
+        {store ? <Store tab={store.tab} genre={store.genre} series={store.series} book={store.book} onMenu={() => setNavOpen(true)} /> : <>
         <header className="lib-head">
           <button className="icon-btn lib-menu-btn" aria-label="Show library sections" aria-expanded={navOpen} onClick={() => setNavOpen(true)}><IconMenu /></button>
           <h1>{title}<span className="count">{visible.length}</span></h1>
