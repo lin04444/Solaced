@@ -2,6 +2,7 @@
 //   node tests/e2e/smoke.cjs [baseUrl] [outDir]
 const { chromium } = require('playwright')
 const path = require('path')
+const toLibrary = async page => { await page.waitForSelector('.lib-nav', { timeout: 15000 }); await page.evaluate(() => [...document.querySelectorAll('.lib-nav .nav-item')].find(b => b.textContent.startsWith('All books'))?.click()); await page.waitForTimeout(300) }
 const fs = require('fs')
 
 const base = process.argv[2] || 'http://127.0.0.1:1420/'
@@ -21,12 +22,15 @@ const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); c
     if (m.type() !== 'error') return
     let text = m.text()
     try { if (text.includes('%s')) text = (await Promise.all(m.args().map(a => a.jsonValue()))).map(String).join(' ').slice(0, 600) } catch {}
+    // Expected here: no Solaced service (the app works offline), hosts this test network blocks, and Google Books' anonymous quota.
+    if (/ERR_CONNECTION_REFUSED|ERR_TUNNEL_CONNECTION_FAILED/.test(text) || (/429/.test(text) && (m.location()?.url ?? '').includes('googleapis.com'))) return
     errors.push('console: ' + text)
   })
   const shot = name => page.screenshot({ path: path.join(out, name + '.png') })
 
   await page.goto(base)
   await page.waitForSelector('.library', { timeout: 15000 })
+  await toLibrary(page)
   await shot('01-empty-library')
 
   // Import all fixtures through the file chooser.

@@ -232,6 +232,12 @@ export interface AppSettings {
   personal: PersonalSettings
   store: StoreSettings
   watch: WatchSettings
+  account: AccountSettings
+}
+
+export interface AccountSettings {
+  /** Address of the Solaced service (accounts, purchases, charts). Empty: the default. */
+  serverUrl: string | null
 }
 
 export interface StoreSettings {
@@ -245,10 +251,6 @@ export interface StoreSettings {
   theme: 'app' | 'light' | 'dark'
   /** Show the Heritage Collection (public domain) on the storefront too */
   heritageOnFront: boolean
-  /** Development builds only: the sandbox distributor for test purchases */
-  sandbox: boolean
-  /** Address of the optional Solaced commerce service (none until it exists) */
-  commerceUrl: string | null
 }
 
 export interface WatchSettings {

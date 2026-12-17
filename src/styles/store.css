@@ -102,7 +102,6 @@
 .store-empty .actions { display: flex; gap: var(--s2); justify-content: center; margin-top: var(--s4); }
 .store-heritage { border-top: 1px solid var(--line); padding-top: var(--s6); }
 .store-attribution { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-12); color: var(--fg-3); border-top: 1px solid var(--line); padding-top: var(--s4); }
-.sandbox-shelf { border: 1px dashed #B7791F; border-radius: var(--r-md); padding: var(--s4); }
 
 
 /* detail page */
@@ -142,12 +141,10 @@
 .store-details-page .store-section { padding: 0 var(--s6); margin-bottom: var(--s6); }
 
 /* purchase */
-.sandbox-banner { font-size: var(--t-12); letter-spacing: .04em; padding: 8px 12px; border-radius: var(--r-sm); background: #FDF3E1; color: #7A4B0B; border: 1px solid #E8C27A; margin-bottom: var(--s4); }
 .purchase-summary { display: flex; flex-direction: column; gap: var(--s3); }
 .purchase-summary dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--s4); font-size: var(--t-13); }
 .purchase-summary dt { color: var(--fg-2); font-size: var(--t-12); }
 .purchase-summary dd { margin: 0; }
-.sandbox-outcome { border: 1px solid var(--line); border-radius: var(--r-md); margin: var(--s4) 0 0; display: flex; gap: var(--s4); font-size: var(--t-13); }
 .purchase-progress { margin-top: var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
 .purchases td { vertical-align: middle; }
 

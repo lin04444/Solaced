@@ -15,6 +15,18 @@ export type View =
   | { name: 'store'; tab?: StoreTab; genre?: string; series?: string }
   | { name: 'storeBook'; key: string }
   | { name: 'remote'; providerId: string; remoteId: string }
+  | { name: 'home' }
+  | { name: 'auth'; mode?: AuthMode; token?: string }
+  | { name: 'onboarding'; revisit?: boolean }
+  | { name: 'charts'; period?: ChartPeriod; list?: string }
+  | { name: 'cart' }
+  | { name: 'checkout'; productIds?: string[]; fromCart?: boolean; orderId?: string }
+  | { name: 'order'; orderId: string; returned?: boolean }
+  | { name: 'admin'; tab?: string }
+  | { name: 'testCentre' }
+
+export type AuthMode = 'signin' | 'register' | 'forgot' | 'reset'
+export type ChartPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 export type StoreTab = 'discover' | 'genres' | 'wishlist' | 'heritage' | 'purchases'
 
@@ -49,7 +61,7 @@ export const useStore = create<StoreState>(() => ({
   customThemes: [],
   customProfiles: [],
   kv: {},
-  view: { name: 'library' },
+  view: { name: 'home' },
   previousView: null,
   toasts: [],
   importing: null,
@@ -72,6 +84,7 @@ function mergeSettings(s: Partial<AppSettings> | undefined): AppSettings {
     sources: { ...d.sources, ...(s.sources ?? {}) },
     store: { ...d.store, ...(s.store ?? {}) },
     watch: { ...d.watch, ...(s.watch ?? {}) },
+    account: { ...d.account, ...(s.account ?? {}) },
     personal: { ...d.personal, ...(s.personal ?? {}) },
     grand: {
       ...d.grand, ...(s.grand ?? {}),

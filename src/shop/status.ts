@@ -15,13 +15,12 @@ export function liveOffers(e: Edition): CommercialOffer[] {
 export function priceLabel(o: CommercialOffer, locale?: string): string | null {
   if (o.availability === 'free') return 'Free'
   if (!o.price) return null
-  if (o.sandbox) return 'Sandbox · no charge'
-  return formatMoney(o.price, locale)
+  return formatMoney(o.price, locale) + (o.sandbox ? ' · test price' : '')
 }
 
 export function offerPlace(o: CommercialOffer): string {
   const d = distributorById(o.distributorId)
-  const name = o.sandbox ? 'Sandbox' : d?.name ?? o.distributorId
+  const name = o.distributorId === 'solaced' || o.sandbox ? 'Solaced' : d?.name ?? o.distributorId
   return o.territory && !o.sandbox ? `${name} (${o.territory})` : name
 }
 
@@ -30,7 +29,7 @@ export function statusChips(e: Edition, owned: boolean): StatusChip[] {
   if (owned) chips.push({ id: 'owned', label: 'In your library', title: 'A copy of this book is in your library.' })
   const offers = liveOffers(e)
   const direct = offers.find(o => o.kind === 'direct')
-  if (direct) chips.push({ id: 'coming', label: direct.sandbox ? 'Sandbox purchase' : 'Available in Solaced', title: 'An authorised distributor offers this edition through Solaced.' })
+  if (direct) chips.push({ id: 'coming', label: direct.sandbox ? 'Test purchase · no real payment' : 'Available in Solaced', title: direct.sandbox ? 'Offered by your Solaced service in a test environment: payments are simulated or in Stripe test mode.' : 'An authorised distributor offers this edition through Solaced.' })
   if (e.preview.url && (e.preview.viewability === 'partial' || e.preview.viewability === 'full'))
     chips.push({ id: 'preview', label: e.preview.viewability === 'full' ? 'Full view' : 'Preview available', title: 'The provider offers a preview on its own website.' })
   if (offers.some(o => o.kind !== 'direct'))

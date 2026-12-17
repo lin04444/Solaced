@@ -14,6 +14,9 @@ import { runCommand } from '../lib/commands'
 import { Store } from '../shop/ui/Store'
 import { DownloadsButton } from '../discover/DownloadsButton'
 import { IconChevron } from '../ui/icons'
+import { useVisibleBooks } from '../account/library'
+import { retryConnection, useAccount } from '../account/session'
+import type { ReactNode } from 'react'
 
 type Filter = 'all' | 'reading' | 'unread' | 'finished' | 'onhold' | 'archived' | 'favorites' | 'recent' | 'missing' | `c:${string}`
 
@@ -44,15 +47,16 @@ function sortBooks(books: Book[], s: AppSettings['librarySort']) {
   return [...books].sort((a, b) => cmp[s.key](a, b) * dir)
 }
 
-export function Library({ store }: { store?: { tab: StoreTab; genre?: string; series?: string; book?: string } }) {
+export function Library({ store, page, section }: { store?: { tab: StoreTab; genre?: string; series?: string; book?: string }; page?: (onMenu: () => void) => ReactNode; section?: 'home' | 'charts' }) {
   const discover = !!store
-  const books = useStore(s => s.books)
+  const books = useVisibleBooks()
+  const account = useAccount()
   const collections = useStore(s => s.collections)
   const settings = useStore(s => s.settings)
   const q = useStore(s => s.libraryQuery)
   const [filter, setFilterState] = useState<Filter>('all')
   const [navOpen, setNavOpen] = useState(false)
-  const setFilter = (f: Filter) => { setFilterState(f); setNavOpen(false); if (discover) navigate({ name: 'library' }) }
+  const setFilter = (f: Filter) => { setFilterState(f); setNavOpen(false); if (discover || page) navigate({ name: 'library' }) }
   const [removing, setRemoving] = useState<Book[] | null>(null)
   const [naming, setNaming] = useState<{ title: string; initial?: string; confirm: string; submit: (n: string) => void } | null>(null)
   const menu = useMenu()
@@ -126,11 +130,13 @@ export function Library({ store }: { store?: { tab: StoreTab; genre?: string; se
       <nav className={`lib-nav ${navOpen ? 'open' : ''}`} aria-label="Library">
         <div className="wordmark"><Mark />Solaced</div>
         <div className="group">
+          <button className="nav-item" aria-current={section === 'home'} onClick={() => { setNavOpen(false); navigate({ name: 'home' }) }}><span>Home</span></button>
           <button className="nav-item" aria-current={discover} onClick={() => { setNavOpen(false); navigate({ name: 'store' }) }}><span>Bookstore</span></button>
+          <button className="nav-item" aria-current={section === 'charts'} onClick={() => { setNavOpen(false); navigate({ name: 'charts' }) }}><span>Charts</span></button>
         </div>
         <div className="group">
           {([['all', 'All books'], ['reading', 'Reading'], ['unread', 'Unread'], ['finished', 'Finished'], ['onhold', 'On hold'], ['archived', 'Archived'], ['favorites', 'Favorites'], ['recent', 'Recently opened']] as [Filter, string][]).map(([f, l]) => (
-            <button key={f} className="nav-item" aria-current={!discover && filter === f} onClick={() => setFilter(f)}>
+            <button key={f} className="nav-item" aria-current={!discover && !page && filter === f} onClick={() => setFilter(f)}>
               <span>{l}</span><span className="count">{f === 'recent' ? '' : counts[f] || ''}</span>
             </button>
           ))}
@@ -148,13 +154,18 @@ export function Library({ store }: { store?: { tab: StoreTab; genre?: string; se
           {!collections.length && <span className="faint" style={{ fontSize: 12, padding: '0 12px' }}>None yet</span>}
         </div>
         <div className="bottom">
+          {account.status === 'unreachable' && <button className="nav-item nav-offline" onClick={() => retryConnection()} title={account.message ?? ''}><span>Service offline · retry</span></button>}
+          {account.user
+            ? <button className="nav-item" onClick={() => navigate({ name: 'settings', section: 'account' })}><span className="nav-account">{account.user.displayName || account.user.email}</span></button>
+            : account.status === 'signedOut' && <button className="nav-item" onClick={() => navigate({ name: 'auth', mode: 'signin' })}><span>Sign in</span></button>}
+          {account.user?.role === 'admin' && <button className="nav-item" onClick={() => navigate({ name: 'admin' })}><span>Administration</span></button>}
           <button className="nav-item" onClick={() => navigate({ name: 'cabinet' })}><span>The Grand Library</span></button>
           <button className="nav-item" onClick={() => navigate({ name: 'settings' })}><span>Settings</span></button>
         </div>
       </nav>
 
       <main className="lib-main">
-        {store ? <Store tab={store.tab} genre={store.genre} series={store.series} book={store.book} onMenu={() => setNavOpen(true)} /> : <>
+        {page ? page(() => setNavOpen(true)) : store ? <Store tab={store.tab} genre={store.genre} series={store.series} book={store.book} onMenu={() => setNavOpen(true)} /> : <>
         <header className="lib-head">
           <button className="icon-btn lib-menu-btn" aria-label="Show library sections" aria-expanded={navOpen} onClick={() => setNavOpen(true)}><IconMenu /></button>
           <h1>{title}<span className="count">{visible.length}</span></h1>

@@ -17,7 +17,7 @@ const FIELDS = 'key,title,subtitle,author_name,author_key,first_publish_year,cov
 const LANG3: Record<string, string> = { en: 'eng', de: 'ger', fr: 'fre', ja: 'jpn', ko: 'kor', zh: 'chi', es: 'spa', it: 'ita', pt: 'por', ru: 'rus', nl: 'dut' }
 const LANG1 = Object.fromEntries(Object.entries(LANG3).map(([a, b]) => [b, a]))
 
-interface OLDoc {
+export interface OLDoc {
   key: string; title?: string; subtitle?: string; author_name?: string[]; author_key?: string[]; first_publish_year?: number
   cover_i?: number; isbn?: string[]; publisher?: string[]; language?: string[]; subject?: string[]
   number_of_pages_median?: number; edition_count?: number; ebook_access?: string

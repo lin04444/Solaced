@@ -135,6 +135,7 @@ export function Reader({ bookId, initialExperience }: { bookId: string; initialE
         .then(() => {
           const b = useStore.getState().books.find(b => b.id === bookId)
           if (b) replaceBook({ ...b, location: r.location, progress: r.fraction, chapter: r.chapter, openedAt: Date.now(), status: b.status === 'unread' ? 'reading' : b.status, readingSeconds: b.readingSeconds + delta })
+          import('../account/library').then(m => m.syncProgress(bookId, { progress: r.fraction, chapter: r.chapter, location: r.location })).catch(() => {})
         })
         .catch(e => backend.log('warn', `progress save failed: ${toError(e).message}`))
     }

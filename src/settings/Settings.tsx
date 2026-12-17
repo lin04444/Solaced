@@ -13,11 +13,15 @@ import { ShortcutSettings } from './Shortcuts'
 import { SourceSettingsSection } from './Sources'
 import { StoreSettingsSection } from './StoreSettings'
 import { ReadingHistory } from './History'
+import { AccountPrivacy, AccountSection, PersonalizationSection, PurchasesSection } from './AccountSettings'
 import { allChambers } from '../grand/chambers'
 import { PERIOD_LABELS, type Period } from '../grand/atmosphere'
 import { AMBIENTS } from '../grand/audio/ambient'
 
 const SECTIONS = [
+  { id: 'account', label: 'Account' },
+  { id: 'personalization', label: 'Personalization' },
+  { id: 'purchases', label: 'Purchases' },
   { id: 'general', label: 'General' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'reading', label: 'Reading' },
@@ -34,6 +38,9 @@ const SECTIONS = [
 const VISIBLE_SECTIONS = SECTIONS.filter(s => !(isTouch && s.id === 'shortcuts'))
 
 const LEDES: Record<string, string> = {
+  account: 'Your Solaced account: sign-in, profile and the service it lives on.',
+  personalization: 'What you like to read. Recommendations on your Home page follow these choices and your feedback.',
+  purchases: 'Books bought with your account, and every order with its details.',
   general: 'How Solaced starts and behaves.',
   appearance: 'The look of the application itself. Reading themes are under Reading.',
   reading: 'Profiles, themes and what the reader shows while you read.',
@@ -44,8 +51,8 @@ const LEDES: Record<string, string> = {
   history: 'A private record of your reading. It never leaves this device.',
   grand: 'An optional, immersive way of reading. Chambers are arranged in the Chamber Cabinet.',
   privacy: isWebApp
-    ? 'Your books, notes and settings stay on this device. They are never uploaded; the app itself is only loaded from the web and then works offline.'
-    : 'Everything stays on this computer. Solaced connects to the internet only when you use Discover or import from a web address, and only to the sources you allow.',
+    ? 'Your book files, notes and settings stay on this device. With an account, your library records and reading progress are also kept on your Solaced service.'
+    : 'Your book files, notes and settings stay on this computer. With an account, your library records and reading progress are also kept on your Solaced service. The bookstore and charts connect only to the sources you allow.',
   about: '',
 }
 
@@ -53,7 +60,7 @@ export function Settings({ section = 'general' }: { section?: string }) {
   const current = SECTIONS.some(s => s.id === section) ? section : 'general'
   const back = () => {
     const prev = useStore.getState().previousView
-    navigate(prev && prev.name !== 'settings' ? prev : { name: 'library' })
+    navigate(prev && prev.name !== 'settings' && prev.name !== 'onboarding' ? prev : { name: 'home' })
   }
   const title = SECTIONS.find(s => s.id === current)!.label
   return (
@@ -68,6 +75,9 @@ export function Settings({ section = 'general' }: { section?: string }) {
         <div>
           <h2>{title}</h2>
           {LEDES[current] && <p className="lede">{LEDES[current]}</p>}
+          {current === 'account' && <AccountSection />}
+          {current === 'personalization' && <PersonalizationSection />}
+          {current === 'purchases' && <PurchasesSection />}
           {current === 'general' && <General />}
           {current === 'appearance' && <Appearance />}
           {current === 'reading' && <ReadingSettings />}
@@ -290,7 +300,8 @@ function Privacy() {
 
   return (
     <>
-      <div className="notice">Solaced has no accounts, no telemetry, no analytics and no online features. Books are opened without running any scripts they contain, and external links are never followed.</div>
+      <AccountPrivacy />
+      <div className="notice">Accounts are optional. Without one, nothing about your reading leaves this device. With one, your library records, reading positions, wishlist, preferences, feedback and purchases are kept on your own Solaced service — never with third parties, and there are no third-party analytics. Books are opened without running any scripts they contain, and external links are never followed.</div>
       <h3>Backup</h3>
       <p className="help">A backup contains your library catalogue, reading positions, annotations, collections, settings, themes, profiles and covers. Book files themselves are not included.</p>
       <div className="row-actions">

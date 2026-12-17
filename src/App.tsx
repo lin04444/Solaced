@@ -7,6 +7,9 @@ import { Toasts } from './ui/Toasts'
 import { CommandPalette } from './ui/CommandPalette'
 import { Mark } from './ui/icons'
 import type { SessionState } from './lib/types'
+import { reportError, toast, type View } from './lib/store'
+import { useAccount } from './account/session'
+import { guard } from './lib/routes'
 
 const Reader = lazy(() => import('./reader/Reader').then(m => ({ default: m.Reader })))
 const BookDetails = lazy(() => import('./library/BookDetails').then(m => ({ default: m.BookDetails })))
@@ -15,6 +18,42 @@ const RemoteDetails = lazy(() => import('./discover/RemoteDetails').then(m => ({
 const UrlImportDialog = lazy(() => import('./discover/UrlImport').then(m => ({ default: m.UrlImportDialog })))
 const EditionDialog = lazy(() => import('./library/EditionDialog').then(m => ({ default: m.EditionDialog })))
 const ChamberCabinet = lazy(() => import('./grand/ChamberCabinet').then(m => ({ default: m.ChamberCabinet })))
+const AuthScreen = lazy(() => import('./account/ui/AuthScreen').then(m => ({ default: m.AuthScreen })))
+const Onboarding = lazy(() => import('./account/ui/Onboarding').then(m => ({ default: m.Onboarding })))
+const Home = lazy(() => import('./home/Home').then(m => ({ default: m.Home })))
+const Charts = lazy(() => import('./charts/Charts').then(m => ({ default: m.Charts })))
+const CartPage = lazy(() => import('./commerce/Cart').then(m => ({ default: m.CartPage })))
+const Checkout = lazy(() => import('./commerce/Checkout').then(m => ({ default: m.Checkout })))
+const OrderPage = lazy(() => import('./commerce/OrderPage').then(m => ({ default: m.OrderPage })))
+const Admin = lazy(() => import('./admin/Admin').then(m => ({ default: m.Admin })))
+const TestCentre = lazy(() => import('./admin/TestCentre').then(m => ({ default: m.TestCentre })))
+
+/** Links into the app: a password reset, or the return from a payment page. */
+function consumeLaunchParams(): View | null {
+  const q = new URLSearchParams(location.search)
+  let v: View | null = null
+  if (q.get('reset')) v = { name: 'auth', mode: 'reset', token: q.get('reset')! }
+  else if (q.get('checkout') === 'return' && q.get('order')) v = { name: 'order', orderId: q.get('order')!, returned: true }
+  if (v) history.replaceState(null, '', location.pathname + location.hash)
+  return v
+}
+
+async function startAccount() {
+  const s = await import('./account/session')
+  const lib = await import('./account/library')
+  const wl = await import('./shop/wishlist')
+  lib.startLibrarySync()
+  s.onAccountChange(async (u, prev) => {
+    await wl.switchWishlist(!!u)
+    // Books added on this device before signing in can join the account.
+    if (u && !prev) {
+      const loose = lib.unclaimedBooks()
+      if (loose.length) toast(`${loose.length} ${loose.length === 1 ? 'book on this device is' : 'books on this device are'} not in your account yet.`, 'info',
+        { label: 'Add to account', run: () => { lib.claimBooks(loose.map(b => b.id)).catch(e => reportError(e, 'The books could not be added')) } })
+    }
+  })
+  await s.initAccount()
+}
 
 export function App() {
   const ready = useStore(s => s.ready)
@@ -30,8 +69,11 @@ export function App() {
     loadAll().then(async () => {
       const { settings, kv, books } = useStore.getState()
       const session = kv.session as SessionState | undefined
-      if (settings.startup === 'lastBook' && session?.bookId && books.some(b => b.id === session.bookId && !b.missing))
+      const launch = consumeLaunchParams()
+      if (launch) navigate(launch)
+      else if (settings.startup === 'lastBook' && session?.bookId && books.some(b => b.id === session.bookId && !b.missing))
         navigate({ name: 'reader', bookId: session.bookId, experience: session.experience ?? settings.defaultExperience })
+      startAccount().catch(e => reportError(e, 'Your account could not be loaded'))
       // Show the window once the first render is committed (no white flash). Not
       // requestAnimationFrame: a hidden webview does not paint, so it would never fire.
       setTimeout(() => backend.showWindow(), 30)
@@ -43,6 +85,14 @@ export function App() {
     window.addEventListener('keydown', handleKeydown)
     return () => { mq.removeEventListener('change', onMq); window.removeEventListener('keydown', handleKeydown) }
   }, [])
+
+  // Route guards: sign-in, onboarding and admin-only views.
+  const account = useAccount()
+  useEffect(() => {
+    if (!ready) return
+    const to = guard(view, account)
+    if (to) navigate(to)
+  }, [ready, view, account])
 
   // Interface appearance
   const dark = settings.uiTheme === 'dark' || (settings.uiTheme === 'system' && systemDark)
@@ -76,7 +126,7 @@ export function App() {
         const v = useStore.getState().view
         if (v.name === 'remote') { navigate({ name: 'discover' }); return true }
         if (v.name === 'storeBook' || (v.name === 'store' && (v.genre || v.series))) { const p = useStore.getState().previousView; navigate(p && p.name !== 'storeBook' && p.name !== 'reader' ? p : { name: 'store' }); return true }
-        if (v.name === 'settings' || v.name === 'details' || v.name === 'cabinet' || v.name === 'discover' || v.name === 'store') { navigate(useStore.getState().previousView?.name === 'reader' ? useStore.getState().previousView! : { name: 'library' }); return true }
+        if (v.name === 'settings' || v.name === 'details' || v.name === 'cabinet' || v.name === 'discover' || v.name === 'store' || v.name === 'charts' || v.name === 'cart' || v.name === 'order' || v.name === 'admin' || v.name === 'testCentre') { navigate(useStore.getState().previousView?.name === 'reader' ? useStore.getState().previousView! : { name: 'home' }); return true }
         return false
       }),
     ]
@@ -102,6 +152,15 @@ export function App() {
     <div className="app">
       <div className="screen">
         <Suspense fallback={<div className="loading-screen" />}>
+          {view.name === 'auth' && <AuthScreen key={view.mode ?? 'signin'} mode={view.mode} token={view.token} />}
+          {view.name === 'onboarding' && <Onboarding revisit={view.revisit} />}
+          {view.name === 'home' && <Library section="home" page={m => <Home onMenu={m} />} />}
+          {view.name === 'charts' && <Library section="charts" page={m => <Charts key={(view.period ?? '') + (view.list ?? '')} period={view.period} list={view.list} onMenu={m} />} />}
+          {view.name === 'cart' && <Library page={() => <CartPage />} />}
+          {view.name === 'checkout' && <Library page={() => <Checkout key={(view.productIds ?? []).join() + (view.orderId ?? '') + (view.fromCart ? 'c' : '')} productIds={view.productIds} fromCart={view.fromCart} orderId={view.orderId} />} />}
+          {view.name === 'order' && <Library page={() => <OrderPage key={view.orderId} orderId={view.orderId} returned={view.returned} />} />}
+          {view.name === 'admin' && <Admin tab={view.tab} />}
+          {view.name === 'testCentre' && <TestCentre />}
           {view.name === 'library' && <Library />}
           {view.name === 'discover' && <Library store={{ tab: 'heritage' }} />}
           {view.name === 'store' && <Library store={{ tab: view.tab ?? 'discover', genre: view.genre, series: view.series }} />}

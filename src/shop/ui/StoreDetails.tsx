@@ -6,17 +6,18 @@ import { navigate, reportError, useStore } from '../../lib/store'
 import { IconBack } from '../../ui/icons'
 import { RemoteCover } from '../../discover/RemoteCover'
 import { DownloadsButton } from '../../discover/DownloadsButton'
-import { authorLine, SOURCES, year, type CatalogueSourceId, type CommercialOffer, type Edition } from '../model'
+import { authorLine, SOURCES, year, type CatalogueSourceId, type Edition } from '../model'
 import { catalogueById, searchCatalogue } from '../catalogue'
 import { editionByKey, rememberEditions, useStoreSearch } from '../state'
 import { useWishlist } from '../wishlist'
 import { ownedCopy } from '../owned'
 import { liveOffers, offerPlace, priceLabel, statusChips } from '../status'
 import { authorMatches } from '../resolve'
-import { sandboxActive, sandboxEdition } from '../commerce/sandbox'
-import { commerce } from '../commerce'
+import { cachedProduct, catalogueProduct, commerceConfig, getProduct, productEdition } from '../../commerce/api'
+import { BuyBox } from '../../commerce/BuyBox'
+import { isSignedIn } from '../../account/session'
+import type { Product } from '../../account/types'
 import { BookTile, ErrorState, WishButton } from './Store'
-import { PurchaseDialog } from './PurchaseDialog'
 import { PoweredByGoogle } from './PoweredByGoogle'
 
 const LANGUAGE_NAMES = (() => { try { return new Intl.DisplayNames(['en'], { type: 'language' }) } catch { return null } })()
@@ -35,17 +36,21 @@ function fromWishlist(key: string): Edition | null {
 }
 
 export function StoreDetails({ editionKey }: { editionKey: string }) {
-  const base = useMemo(() => editionKey === 'sandbox:alice' ? (sandboxActive() ? sandboxEdition() : null) : editionByKey(editionKey) ?? fromWishlist(editionKey), [editionKey])
+  const base = useMemo(() => { const p = editionKey.startsWith('solaced:') ? cachedProduct(editionKey.slice(8)) : null; return p ? productEdition(p) : editionByKey(editionKey) ?? fromWishlist(editionKey) }, [editionKey])
   const [e, setE] = useState<Edition | null>(base)
   const [state, setState] = useState<{ s: 'loading' | 'done' | 'error'; msg?: string }>({ s: base && !base.partial ? 'done' : 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [buying, setBuying] = useState<CommercialOffer | null>(null)
-  const [direct, setDirect] = useState<CommercialOffer[]>([])
+  const [product, setProduct] = useState<Product | null>(null)
   useStore(s => s.books)
   useWishlist()
 
   useEffect(() => {
-    if (editionKey.startsWith('sandbox:')) { setState({ s: base ? 'done' : 'error', msg: 'The sandbox is only available in development builds.' }); return }
+    if (editionKey.startsWith('solaced:')) {
+      let live = true
+      getProduct(editionKey.slice(8)).then(p => { if (live) { setProduct(p); setE(productEdition(p)); setState({ s: 'done' }) } },
+        err => live && setState({ s: 'error', msg: toError(err).message }))
+      return () => { live = false }
+    }
     const [source, ...rest] = editionKey.split(':')
     const provider = catalogueById(source)
     if (!provider) { setState({ s: 'error', msg: 'This catalogue is not available.' }); return }
@@ -65,7 +70,10 @@ export function StoreDetails({ editionKey }: { editionKey: string }) {
   useEffect(() => {
     if (!e) return
     let live = true
-    commerce().offers(e, null).then(o => live && setDirect(o), () => live && setDirect([]))
+    // A Google Books volume that is for sale becomes a simulation-only test
+    // product on development and test services; nothing is sold for real.
+    if (e.source === 'solaced' || e.source !== 'google-books' || !isSignedIn() || !e.offers.some(o => o.price)) return
+    commerceConfig().then(c => c?.testing ? catalogueProduct(e.sourceId) : null).then(p => live && p && setProduct(p), () => {})
     return () => { live = false }
   }, [e])
 
@@ -81,7 +89,7 @@ export function StoreDetails({ editionKey }: { editionKey: string }) {
     </div></div>
   )
 
-  const full: Edition = { ...e, offers: [...direct, ...e.offers.filter(o => !direct.some(d => d.id === o.id))] }
+  const full: Edition = e
   const owned = ownedCopy(full)
   const chips = statusChips(full, !!owned)
   const offers = liveOffers(full)
@@ -119,25 +127,24 @@ export function StoreDetails({ editionKey }: { editionKey: string }) {
             </ul>
             <div className="store-buy">
               {owned && <button className="btn primary" onClick={() => navigate({ name: 'reader', bookId: owned.id, experience: useStore.getState().settings.defaultExperience })}>Read now</button>}
-              {offers.map(o => (
+              {product && <BuyBox product={product} />}
+              {offers.filter(o => o.kind !== 'direct').map(o => (
                 <div key={o.id} className="store-offer">
                   <div>
                     <div className="price">{priceLabel(o) ?? 'Price on the retailer’s site'}</div>
                     <div className="faint">{o.kind === 'direct' ? 'Sold through Solaced' : `at ${offerPlace(o)}`}{o.availability === 'preorder' ? ' · pre-order' : ''}
                       {o.listPrice && o.price && o.listPrice.amount > o.price.amount ? ` · list price ${priceLabel({ ...o, price: o.listPrice, availability: 'available' })}` : ''}</div>
                   </div>
-                  {o.kind === 'direct'
-                    ? <button className="btn primary" onClick={() => setBuying(o)}>{import.meta.env.DEV && o.sandbox ? 'Buy (sandbox)' : 'Buy'}</button>
-                    : <button className="btn" onClick={() => openOut(o.url!)} title="Opens the retailer’s website">View at {offerPlace(o).replace(/ \(.*\)$/, '')} ↗</button>}
+                  <button className="btn" onClick={() => openOut(o.url!)} title="Opens the retailer’s website">View at {offerPlace(o).replace(/ \(.*\)$/, '')} ↗</button>
                 </div>
               ))}
-              {!offers.length && <p className="store-note">{full.source === 'google-books' ? 'Google Books lists no ebook for sale for this edition in your region.' : 'No price information: this catalogue lists books, not offers.'}</p>}
+              {!offers.length && !product && <p className="store-note">{full.source === 'google-books' ? 'Google Books lists no ebook for sale for this edition in your region.' : 'No price information: this catalogue lists books, not offers.'}</p>}
               <div className="store-buy-row">
                 <WishButton e={full} />
                 {full.preview.url && <button className="btn" onClick={() => openOut(full.preview.url!)} title={full.preview.viewability === 'full' ? 'Full view' : 'Limited preview'}>{full.source === 'google-books' ? 'Google Preview' : 'Preview'} ↗</button>}
                 {full.infoUrl && <button className="btn" onClick={() => openOut(full.infoUrl!)}>View on {source.name} ↗</button>}
               </div>
-              {!offers.some(o => o.kind === 'direct') && <p className="faint store-fineprint">Solaced cannot sell this book: no authorised distributor is connected yet. Bought elsewhere as a DRM-free EPUB, it can be added to your library with Import or by dropping the file here.</p>}
+              {!product && <p className="faint store-fineprint">Solaced cannot sell this book: no authorised distributor is connected yet. Bought elsewhere as a DRM-free EPUB, it can be added to your library with Import or by dropping the file here.</p>}
             </div>
             {state.s === 'loading' && <p className="faint">Loading details…</p>}
             {state.s === 'error' && <p className="store-note">Full details could not be loaded: {state.msg} <button className="link-btn" onClick={() => setAttempt(a => a + 1)}>Try again</button></p>}
@@ -153,9 +160,8 @@ export function StoreDetails({ editionKey }: { editionKey: string }) {
             <p className="faint store-fineprint">{source.attribution}. Information as supplied by the catalogue{full.offers.some(o => o.checkedAt) ? '; prices can change at the retailer' : ''}.</p>
           </section>
         </div>
-        {full.source !== 'sandbox' && <Related e={full} />}
+        {full.source !== 'solaced' && <Related e={full} />}
       </div>
-      {buying && <PurchaseDialog offer={buying} edition={full} onClose={() => setBuying(null)} />}
     </div>
   )
 }

@@ -5,7 +5,7 @@
 
 // ---------------- catalogue ----------------
 
-export type CatalogueSourceId = 'google-books' | 'open-library' | 'sandbox'
+export type CatalogueSourceId = 'google-books' | 'open-library' | 'solaced'
 
 export interface CatalogueSource {
   id: CatalogueSourceId
@@ -184,7 +184,7 @@ export interface LocalBookFile { bookId: string; entitlementId: string; matchedB
 export const SOURCES: Record<CatalogueSourceId, CatalogueSource> = {
   'google-books': { id: 'google-books', name: 'Google Books', attribution: 'Powered by Google Books', homepage: 'https://books.google.com/' },
   'open-library': { id: 'open-library', name: 'Open Library', attribution: 'Data from Open Library (Internet Archive)', homepage: 'https://openlibrary.org/' },
-  sandbox: { id: 'sandbox', name: 'Sandbox', attribution: 'Test product', homepage: 'https://www.gutenberg.org/' },
+  solaced: { id: 'solaced', name: 'Solaced', attribution: 'Offered through the Solaced service', homepage: '' },
 }
 
 /** ISBN-10 → ISBN-13. */

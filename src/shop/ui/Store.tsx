@@ -17,8 +17,8 @@ import { loadShelf, rememberEditions, useShelves, useStoreSearch, DEFAULT_FILTER
 import { removeFromWishlist, toggleWishlist, useWishlist } from '../wishlist'
 import { liveOffers, priceLabel } from '../status'
 import { ownedCopy } from '../owned'
-import { sandboxActive, sandboxEdition } from '../commerce/sandbox'
-import { Purchases } from './Purchases'
+import { Purchases } from '../../commerce/Purchases'
+import { ServiceShelf } from '../../commerce/ServiceShelf'
 import { PoweredByGoogle } from './PoweredByGoogle'
 import type { SearchField } from '../catalogue/types'
 
@@ -253,12 +253,7 @@ function StoreHome() {
         <div className="store-section-head"><h2>Discover by Genre</h2></div>
         <GenreTiles />
       </section>
-      {import.meta.env.DEV && sandboxActive() && (
-        <section className="store-section sandbox-shelf">
-          <div className="store-section-head"><h2>Development sandbox</h2><p>Visible only in development builds with the sandbox switched on.</p></div>
-          <div className="store-row"><BookTile e={sandboxEdition()} /></div>
-        </section>
-      )}
+      <ServiceShelf />
       {heritage && <HeritageTeaser />}
       <Attribution />
     </div>
@@ -286,7 +281,7 @@ function Attribution() {
     <footer className="store-attribution">
       {chain.some(p => p.id === 'google-books') && <PoweredByGoogle />}
       {chain.map(p => <span key={p.id}>{SOURCES[p.id as 'google-books'].attribution}</span>)}
-      <span>Covers, descriptions and prices are shown as the providers supply them. Solaced does not sell these books; purchases happen at the retailers linked on each page.</span>
+      <span>Covers, descriptions and prices are shown as the providers supply them. Catalogue books are not sold by Solaced unless a page offers them through your Solaced service; otherwise purchases happen at the retailers linked on each page.</span>
     </footer>
   )
 }
@@ -372,7 +367,7 @@ function Shelf({ id, title, note, load, action }: { id: string; title: string; n
   )
 }
 
-function Row({ children }: { children: ReactNode }) {
+export function Row({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const scroll = (d: number) => ref.current?.scrollBy({ left: d * ref.current.clientWidth * 0.8, behavior: 'smooth' })
   return (

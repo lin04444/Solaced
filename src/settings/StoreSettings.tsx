@@ -11,7 +11,6 @@ import { clearCatalogueCache } from '../shop/catalogue/http'
 import { setHealth, useHealth } from '../shop/catalogue/health'
 import { secret, setSecret } from '../shop/secrets'
 import { DISTRIBUTORS } from '../shop/commerce/distributors'
-import { sandboxAllowed } from '../shop/commerce/sandbox'
 import { forgetResolved } from '../shop/resolve'
 import { resetShelves } from '../shop/state'
 
@@ -110,7 +109,7 @@ export function StoreSettingsSection() {
       </Field>
 
       <h3>Buying books</h3>
-      <p className="help">Solaced does not sell books yet. Prices link to the official retailer; books bought there as DRM-free EPUB files can be imported. Selling inside Solaced needs an agreement with an authorised distributor and a commerce service that holds the merchant credentials — never this app.</p>
+      <p className="help">Purchases go through your Solaced service (Settings → Account): it prices the order, takes the payment, asks the distributor to deliver and grants the book to your account. Real payments are switched off; the service runs in local simulation or Stripe test mode. Commercial distributors below need an agreement before they can deliver; their merchant credentials only ever live on the service, never in this app.</p>
       <div className="source-list">
         {DISTRIBUTORS.map(d => (
           <div key={d.id} className="source-row">
@@ -122,16 +121,7 @@ export function StoreSettingsSection() {
           </div>
         ))}
       </div>
-      <Field label="Commerce service" hint="The address of a deployed Solaced commerce service (see docs/COMMERCE.md). Leave empty until one exists.">
-        <input className="input" type="url" placeholder="https://…" value={s.commerceUrl ?? ''} spellCheck={false} aria-label="Commerce service address"
-          onChange={e => patch({ commerceUrl: e.target.value.trim() || null })} />
-      </Field>
       <div className="source-actions"><button className="link-btn" onClick={() => navigate({ name: 'store', tab: 'purchases' })}>Purchase history</button></div>
-      {import.meta.env.DEV && sandboxAllowed() && (
-        <Field label="Development sandbox" hint="Development builds only: a synthetic product (a public-domain EPUB) to test purchasing and delivery. No payment is taken; never present in release builds.">
-          <Switch checked={s.sandbox} label="Development sandbox" onChange={v => patch({ sandbox: v })} />
-        </Field>
-      )}
       <p className="help">Open Library: {openLibrary.name} data is available under open licences. Google Books data is provided by Google; prices and availability can change at the retailer.</p>
     </>
   )

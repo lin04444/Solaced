@@ -1,6 +1,7 @@
 # Solaced — development progress
 
-Status as of 2026-12-17. Version 2.0.0 plus the live bookstore (unreleased).
+Status as of 2026-12-17. Version 2.0.0 plus the live bookstore, accounts,
+personalisation, test commerce and live charts (unreleased).
 
 ## Implemented
 
@@ -17,8 +18,7 @@ status (Discover / Preview / Available externally / Purchase integration
 unavailable / In your library), real prices and official retailer links.
 Provider management in Settings → Bookstore with honest partner states.
 Commerce architecture (catalogue vs. offers, orders, entitlements, download
-authorisation, fulfilment pipeline) and a development-only purchase sandbox
-that is removed from release builds. Commerce service contract and a Publizon
+authorisation, fulfilment pipeline). Commerce service contract and a Publizon
 Retailer API adapter built from its published OpenAPI document (server/,
 inactive). EPUB file association, Open with, single instance, optional watched
 folders. See docs/STORE.md and docs/COMMERCE.md.
@@ -115,6 +115,36 @@ sheet; restoring keeps a copy of the previous state that can be undone.
 Windows-only features are hidden there (keyboard shortcuts, library folder,
 data paths). Published by the **Web app** workflow through GitHub Pages.
 
+## Accounts, personalisation, commerce and charts (unreleased)
+
+**Solaced service** (`server/`, Node 22, `node:sqlite`, migrations 001–003):
+accounts with scrypt passwords, hashed bearer sessions, password reset
+(development outbox), per-account library, progress, wishlist, preferences and
+recommendation feedback; strict per-account scoping, CORS allow-list, rate
+limits on sign-in. See docs/ACCOUNTS.md.
+
+**Onboarding and Home.** Five-step onboarding (welcome, 19 genres, 7 formats,
+preferences, first picks) with skip and back, editable later. Recommendation
+engine with weighted scoring, bounded seeded exploration and four feedback
+actions. Home picks 6–10 of 23 sections per day with varied layouts.
+
+**Commerce.** Products, server-side pricing and tax, cart, orders with
+idempotency, payment providers (local simulation with 12 scenarios; Stripe test
+mode with Payment Element and Express Checkout; production interface that
+refuses payments), verified webhooks with de-duplication, entitlements only after
+verified payment, single-use download tokens, fulfilment and retry, refunds,
+purchase history, simulated finance. Premium checkout and order pages with
+pending, failed and success states. Development administration and Payment Test
+Centre for administrators, disabled in production. The old in-app sandbox was
+removed. See docs/COMMERCE.md.
+
+**Charts.** Open Library trending (now/daily/weekly/monthly/yearly), rising and
+31 genre charts synced on the service into dated snapshots; movement only from
+two real snapshots; stale data marked; NYT Best Sellers prepared but off without
+a key and licence confirmation; providers without authorised access listed as
+unavailable. Charts page with periods and rank-preserving filters; "Trending for
+you" on Home with the 35/25/15/10/10/5 weighting. See docs/CHARTS.md.
+
 ## Version 2.0 — Discover and long-form reading
 
 **Discover.** A native page in the library (no embedded browser): a featured
@@ -205,6 +235,16 @@ updates are now true updates, with a regression test.
   used for weeks unless it has been added to the Home Screen; the system font
   list is a short fixed list; not tested on a physical iPhone (emulated only).
 
+- No mail service: password-reset messages go to the development outbox.
+- Stripe test mode is implemented and covered by tests with a local Stripe
+  stand-in, but was not run against Stripe's servers in development (no test
+  keys were available in the build environment).
+- No real payments and no distributor: Solaced Editions and public-domain books
+  are test products.
+- The web app needs a reachable Solaced service for accounts; without one it is
+  a device-only reader.
+- Open Library's genre data is uneven; some genre charts are thin.
+
 ## Technical decisions
 
 - **Tauri 2 over Electron**: small installer (~10 MB), native WebView2, Rust for
@@ -248,7 +288,20 @@ updates are now true updates, with a regression test.
 
 ## Testing
 
-All results below are from 2026-12-16 (version 2.0.0).
+Results for the accounts, commerce and charts update (2026-12-17):
+
+| Suite | What it covers | Result |
+| --- | --- | --- |
+| `npm test` — `tests/server` (34 tests) | accounts (registration, hashing, sessions, single-use reset, isolation of library/progress/wishlist/preferences between accounts, CORS, admin gating); commerce (server pricing and tax, idempotency, nothing unlocked before payment, every simulation outcome, download token reuse refused, already owned, fulfilment failure and retry, duplicate webhook, refund revokes access, client purchase signals refused, simulated finance); Stripe (live keys refused, Elements session, no secret leak, signed/unsigned webhooks, session verification, production refuses); charts (no data before sync, snapshots and attribution, movement only after a second snapshot, last good data kept on failure, no fetch on read, internal chart threshold, NYT and webnovel sources disabled) | **34 passed** |
+| `npm test` — `tests/unit` (62 tests) | earlier suites | **62 passed** |
+| `npm run typecheck`, `npm run typecheck:server`, `vite build` (desktop and web) | whole interface and service; Stripe code loaded only on demand | **pass** |
+| `cargo test` | Rust backend | **23 passed** |
+| `tests/e2e/store.cjs` (Playwright, real local service in simulation) | sign-in for visitors, registration, onboarding skip to Home, no invented activity, storefront, catalogue price and retailer, search states, checkout with server price and tax, no card fields, declined then successful payment, confirmation, Start reading, purchase history, another account owns nothing, no page errors | **19/19 passed** |
+| `npm run e2e`, `discover.cjs`, `mobile.cjs` | as below, starting from Home | **12/12, 15/15, 13/13 passed** |
+
+The Tauri WebDriver suite was not rerun for this update.
+
+Earlier results below are from 2026-12-16 (version 2.0.0).
 
 | Suite | What it covers | Result |
 | --- | --- | --- |

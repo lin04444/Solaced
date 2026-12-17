@@ -10,11 +10,11 @@ const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url
 //   vite build             → dist/      the interface of the Windows desktop app (Tauri)
 //   vite build --mode web  → dist-web/  the installable offline web app for phones
 // https://v2.tauri.app/start/frontend/vite/
-export default defineConfig(({ mode, command }) => {
+export default defineConfig(({ mode }) => {
   const web = mode === 'web'
   return {
     base: web ? './' : '/',
-    plugins: [react(), web && webApp(), command === 'build' && withoutSandbox()],
+    plugins: [react(), web && webApp()],
     define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     clearScreen: false,
     server: { port: 1420, strictPort: true, host: '127.0.0.1' },
@@ -27,24 +27,9 @@ export default defineConfig(({ mode, command }) => {
       chunkSizeWarningLimit: 2000,
     },
     worker: { format: 'es' },
-    test: { environment: 'jsdom', include: ['tests/unit/**/*.test.ts'] },
+    test: { environment: 'jsdom', include: ['tests/unit/**/*.test.ts', 'tests/server/**/*.test.ts'] },
   } as never
 })
-
-/** Release builds get the empty sandbox module: the purchase sandbox is development-only. */
-function withoutSandbox(): Plugin {
-  const real = path.resolve('src/shop/commerce/sandbox.ts')
-  const stub = path.resolve('src/shop/commerce/sandbox.release.ts')
-  return {
-    name: 'solaced-without-sandbox',
-    enforce: 'pre',
-    async resolveId(source, importer, options) {
-      if (!importer || !/(^|\/)sandbox$/.test(source)) return null
-      const r = await this.resolve(source, importer, { ...options, skipSelf: true })
-      return r && path.resolve(r.id) === real ? stub : null
-    },
-  }
-}
 
 /** Manifest, home-screen metadata and an offline service worker for the web app. */
 function webApp(): Plugin {

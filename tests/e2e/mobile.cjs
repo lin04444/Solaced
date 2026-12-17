@@ -4,6 +4,7 @@
 //   node tests/e2e/mobile.cjs http://127.0.0.1:4173/ [outDir]
 const { chromium, devices } = require('playwright')
 const path = require('path')
+const toLibrary = async page => { await page.waitForSelector('.lib-nav', { timeout: 15000 }); await page.evaluate(() => [...document.querySelectorAll('.lib-nav .nav-item')].find(b => b.textContent.startsWith('All books'))?.click()); await page.waitForTimeout(300) }
 const fs = require('fs')
 
 const base = process.argv[2] || 'http://127.0.0.1:4173/'
@@ -24,6 +25,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); c
   try {
     await page.goto(base)
     await page.waitForTimeout(1500)
+    await toLibrary(page)
     const cls = await page.evaluate(() => document.documentElement.className)
     check('touch interface active', cls.includes('touch'), cls)
     check('service worker registered', await page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())))

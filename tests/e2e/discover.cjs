@@ -4,6 +4,7 @@
 const { chromium } = require('playwright')
 const http = require('http')
 const path = require('path')
+const toLibrary = async page => { await page.waitForSelector('.lib-nav', { timeout: 15000 }); await page.evaluate(() => [...document.querySelectorAll('.lib-nav .nav-item')].find(b => b.textContent.startsWith('All books'))?.click()); await page.waitForTimeout(300) }
 const fs = require('fs')
 const { execFileSync } = require('child_process')
 const os = require('os')
@@ -86,13 +87,14 @@ function startCatalogue(files) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } })
   const errors = []
   page.on('pageerror', e => errors.push('pageerror: ' + e.message))
-  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_CONNECTION_REFUSED|ERR_TUNNEL_CONNECTION_FAILED/.test(m.text()) && !(m.text().includes('429') && (m.location()?.url ?? '').includes('googleapis.com'))) errors.push('console: ' + m.text() + ' ' + (m.location()?.url ?? '')) })
   const shot = name => page.screenshot({ path: path.join(out, 'discover-' + name + '.png') })
   const book = () => page.locator('.grid-item', { hasText: 'The Quiet Hours' })
 
   try {
     await page.goto(base)
     await page.waitForSelector('.library', { timeout: 15000 })
+    await toLibrary(page)
 
     // ---- Settings → Content sources: switch off Gutenberg (no internet in tests), add the catalogue.
     await page.keyboard.press('Control+,')
@@ -107,6 +109,7 @@ function startCatalogue(files) {
     await shot('01-sources')
     await page.keyboard.press('Escape')
     await page.waitForSelector('.library')
+    await toLibrary(page)
 
     // ---- Heritage Collection (OPDS catalogues): search, details, download into the library.
     await page.keyboard.press('Control+Shift+O')
